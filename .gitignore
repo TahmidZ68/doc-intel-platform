@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/dist/
+
+# Environment & local storage
+.env
+storage/
+eval/dataset/*.pdf
+eval/dataset/*.png
+eval/dataset/*.jpg
+eval/dataset/*.tiff
+eval/dataset/*.xlsx
+eval/dataset/*.xls
+eval/dataset/*.csv
+*.log

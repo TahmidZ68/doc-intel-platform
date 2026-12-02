@@ -1,0 +1,413 @@
+{
+  "dataset_version": "1.0",
+  "sample_count": 29,
+  "samples": [
+    {
+      "file": "digital_inv_01.pdf",
+      "kind": "digital_pdf",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-DIG-001",
+        "invoice_date": "2026-03-11",
+        "supplier_name": "Vendor Digital 1 Corp",
+        "customer_name": "Client Alpha 1",
+        "currency": "USD",
+        "displayed_subtotal": "100.00",
+        "tax_amount": "10.00",
+        "total": "110.00",
+        "line_items": [
+          {
+            "description": "Cloud Service Tier 1",
+            "quantity": "2",
+            "unit_price": "50.00",
+            "line_total": "100.00"
+          }
+        ]
+      }
+    },
+    {
+      "file": "digital_inv_02.pdf",
+      "kind": "digital_pdf",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-DIG-002",
+        "invoice_date": "2026-03-12",
+        "supplier_name": "Vendor Digital 2 Corp",
+        "customer_name": "Client Alpha 2",
+        "currency": "USD",
+        "displayed_subtotal": "200.00",
+        "tax_amount": "20.00",
+        "total": "220.00",
+        "line_items": [
+          {
+            "description": "Cloud Service Tier 2",
+            "quantity": "2",
+            "unit_price": "100.00",
+            "line_total": "200.00"
+          }
+        ]
+      }
+    },
+    {
+      "file": "digital_inv_03.pdf",
+      "kind": "digital_pdf",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-DIG-003",
+        "invoice_date": "2026-03-13",
+        "supplier_name": "Vendor Digital 3 Corp",
+        "customer_name": "Client Alpha 3",
+        "currency": "USD",
+        "displayed_subtotal": "300.00",
+        "tax_amount": "30.00",
+        "total": "330.00",
+        "line_items": [
+          {
+            "description": "Cloud Service Tier 3",
+            "quantity": "2",
+            "unit_price": "150.00",
+            "line_total": "300.00"
+          }
+        ]
+      }
+    },
+    {
+      "file": "digital_inv_04.pdf",
+      "kind": "digital_pdf",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-DIG-004",
+        "invoice_date": "2026-03-14",
+        "supplier_name": "Vendor Digital 4 Corp",
+        "customer_name": "Client Alpha 4",
+        "currency": "USD",
+        "displayed_subtotal": "400.00",
+        "tax_amount": "40.00",
+        "total": "440.00",
+        "line_items": [
+          {
+            "description": "Cloud Service Tier 4",
+            "quantity": "2",
+            "unit_price": "200.00",
+            "line_total": "400.00"
+          }
+        ]
+      }
+    },
+    {
+      "file": "digital_inv_05.pdf",
+      "kind": "digital_pdf",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-DIG-005",
+        "invoice_date": "2026-03-15",
+        "supplier_name": "Vendor Digital 5 Corp",
+        "customer_name": "Client Alpha 5",
+        "currency": "USD",
+        "displayed_subtotal": "500.00",
+        "tax_amount": "50.00",
+        "total": "550.00",
+        "line_items": [
+          {
+            "description": "Cloud Service Tier 5",
+            "quantity": "2",
+            "unit_price": "250.00",
+            "line_total": "500.00"
+          }
+        ]
+      }
+    },
+    {
+      "file": "digital_inv_06.pdf",
+      "kind": "digital_pdf",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-DIG-006",
+        "invoice_date": "2026-03-16",
+        "supplier_name": "Vendor Digital 6 Corp",
+        "customer_name": "Client Alpha 6",
+        "currency": "USD",
+        "displayed_subtotal": "600.00",
+        "tax_amount": "60.00",
+        "total": "660.00",
+        "line_items": [
+          {
+            "description": "Cloud Service Tier 6",
+            "quantity": "2",
+            "unit_price": "300.00",
+            "line_total": "600.00"
+          }
+        ]
+      }
+    },
+    {
+      "file": "digital_inv_07.pdf",
+      "kind": "digital_pdf",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-DIG-007",
+        "invoice_date": "2026-03-17",
+        "supplier_name": "Vendor Digital 7 Corp",
+        "customer_name": "Client Alpha 7",
+        "currency": "USD",
+        "displayed_subtotal": "700.00",
+        "tax_amount": "70.00",
+        "total": "770.00",
+        "line_items": [
+          {
+            "description": "Cloud Service Tier 7",
+            "quantity": "2",
+            "unit_price": "350.00",
+            "line_total": "700.00"
+          }
+        ]
+      }
+    },
+    {
+      "file": "digital_inv_08.pdf",
+      "kind": "digital_pdf",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-DIG-008",
+        "invoice_date": "2026-03-18",
+        "supplier_name": "Vendor Digital 8 Corp",
+        "customer_name": "Client Alpha 8",
+        "currency": "USD",
+        "displayed_subtotal": "800.00",
+        "tax_amount": "80.00",
+        "total": "880.00",
+        "line_items": [
+          {
+            "description": "Cloud Service Tier 8",
+            "quantity": "2",
+            "unit_price": "400.00",
+            "line_total": "800.00"
+          }
+        ]
+      }
+    },
+    {
+      "file": "digital_inv_09.pdf",
+      "kind": "digital_pdf",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-DIG-009",
+        "invoice_date": "2026-03-19",
+        "supplier_name": "Vendor Digital 9 Corp",
+        "customer_name": "Client Alpha 9",
+        "currency": "USD",
+        "displayed_subtotal": "900.00",
+        "tax_amount": "90.00",
+        "total": "990.00",
+        "line_items": [
+          {
+            "description": "Cloud Service Tier 9",
+            "quantity": "2",
+            "unit_price": "450.00",
+            "line_total": "900.00"
+          }
+        ]
+      }
+    },
+    {
+      "file": "digital_inv_10.pdf",
+      "kind": "digital_pdf",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-DIG-010",
+        "invoice_date": "2026-03-20",
+        "supplier_name": "Vendor Digital 10 Corp",
+        "customer_name": "Client Alpha 10",
+        "currency": "USD",
+        "displayed_subtotal": "1000.00",
+        "tax_amount": "100.00",
+        "total": "1100.00",
+        "line_items": [
+          {
+            "description": "Cloud Service Tier 10",
+            "quantity": "2",
+            "unit_price": "500.00",
+            "line_total": "1000.00"
+          }
+        ]
+      }
+    },
+    {
+      "file": "scan_inv_01.png",
+      "kind": "scanned_image",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-SCN-001",
+        "invoice_date": "2026-04-01",
+        "supplier_name": "Scan Supply 1 Ltd",
+        "customer_name": "Metro Retail",
+        "currency": "USD",
+        "displayed_subtotal": "250.00",
+        "tax_amount": "37.50",
+        "total": "287.50"
+      }
+    },
+    {
+      "file": "scan_inv_02.jpg",
+      "kind": "scanned_image",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-SCN-002",
+        "invoice_date": "2026-04-02",
+        "supplier_name": "Scan Supply 2 Ltd",
+        "customer_name": "Metro Retail",
+        "currency": "USD",
+        "displayed_subtotal": "500.00",
+        "tax_amount": "75.00",
+        "total": "575.00"
+      }
+    },
+    {
+      "file": "scan_inv_03.png",
+      "kind": "scanned_image",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-SCN-003",
+        "invoice_date": "2026-04-03",
+        "supplier_name": "Scan Supply 3 Ltd",
+        "customer_name": "Metro Retail",
+        "currency": "USD",
+        "displayed_subtotal": "750.00",
+        "tax_amount": "112.50",
+        "total": "862.50"
+      }
+    },
+    {
+      "file": "scan_inv_04.jpg",
+      "kind": "scanned_image",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-SCN-004",
+        "invoice_date": "2026-04-04",
+        "supplier_name": "Scan Supply 4 Ltd",
+        "customer_name": "Metro Retail",
+        "currency": "USD",
+        "displayed_subtotal": "1000.00",
+        "tax_amount": "150.00",
+        "total": "1150.00"
+      }
+    },
+    {
+      "file": "scan_inv_05.png",
+      "kind": "scanned_image",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-SCN-005",
+        "invoice_date": "2026-04-05",
+        "supplier_name": "Scan Supply 5 Ltd",
+        "customer_name": "Metro Retail",
+        "currency": "USD",
+        "displayed_subtotal": "1250.00",
+        "tax_amount": "187.50",
+        "total": "1437.50"
+      }
+    },
+    {
+      "file": "scan_inv_06.tiff",
+      "kind": "scanned_image",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-SCN-006",
+        "invoice_date": "2026-04-06",
+        "supplier_name": "Scan Supply 6 Ltd",
+        "customer_name": "Metro Retail",
+        "currency": "USD",
+        "displayed_subtotal": "1500.00",
+        "tax_amount": "225.00",
+        "total": "1725.00"
+      }
+    },
+    {
+      "file": "scanned_pdf_01.pdf",
+      "kind": "scanned_pdf",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-SPDF-001",
+        "invoice_date": "2026-04-12",
+        "supplier_name": "Scanned PDF Co 1",
+        "customer_name": "North Star",
+        "currency": "EUR",
+        "displayed_subtotal": "400.00",
+        "tax_amount": "80.00",
+        "total": "480.00"
+      }
+    },
+    {
+      "file": "scanned_pdf_02.pdf",
+      "kind": "scanned_pdf",
+      "language": "en",
+      "ground_truth": {
+        "invoice_number": "INV-SPDF-002",
+        "invoice_date": "2026-04-12",
+        "supplier_name": "Scanned PDF Co 2",
+        "customer_name": "North Star",
+        "currency": "EUR",
+        "displayed_subtotal": "400.00",
+        "tax_amount": "80.00",
+        "total": "480.00"
+      }
+    },
+    {
+      "file": "reconcile_ledger.xlsx",
+      "kind": "spreadsheet_xlsx",
+      "language": "en",
+      "ground_truth_count": 2
+    },
+    {
+      "file": "reconcile_utf16.csv",
+      "kind": "spreadsheet_csv_utf16",
+      "language": "en",
+      "ground_truth_count": 2
+    },
+    {
+      "file": "corrupt_fake.pdf",
+      "kind": "corrupt_negative",
+      "expected_accepted": false
+    },
+    {
+      "file": "empty_zero.png",
+      "kind": "corrupt_negative",
+      "expected_accepted": false
+    },
+    {
+      "file": "corrupt_binary.csv",
+      "kind": "corrupt_negative",
+      "expected_accepted": false
+    },
+    {
+      "file": "benchmark_20p_scanned.pdf",
+      "kind": "benchmark_20p_scanned",
+      "pages": 20
+    },
+    {
+      "file": "multilingual_en.txt",
+      "kind": "multilingual_text",
+      "language": "en"
+    },
+    {
+      "file": "multilingual_bn.txt",
+      "kind": "multilingual_text",
+      "language": "bn"
+    },
+    {
+      "file": "multilingual_ar.txt",
+      "kind": "multilingual_text",
+      "language": "ar"
+    },
+    {
+      "file": "multilingual_zh.txt",
+      "kind": "multilingual_text",
+      "language": "zh"
+    },
+    {
+      "file": "benchmark_1000_pages.pdf",
+      "kind": "benchmark_1000p_digital",
+      "pages": 1000
+    }
+  ]
+}

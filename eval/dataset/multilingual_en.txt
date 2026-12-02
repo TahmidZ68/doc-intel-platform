@@ -1,0 +1,7 @@
+Invoice No: INV-EN-1
+Date: 2026-03-01
+Supplier: Northwind Traders
+Subtotal: 100.00
+Tax: 10.00
+Total: 110.00
+Currency: USD

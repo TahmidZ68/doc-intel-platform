@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+from app.financial.validator import validate_financial_record
+from app.schemas.common import ComponentPresence, IssueSeverity, LineTaxMode, TaxMode
+from app.schemas.financial import NormalizedFinancialRecord, NormalizedLineItem
+
+
+def test_tax_exclusive_with_discount_shipping_fees_and_credit():
+    # 1000 - 100 (disc) + 50 (ship) + 25 (fee) + 90 (tax) - 40 (credit) = 1025
+    rec = NormalizedFinancialRecord(
+        source_location="page_1",
+        invoice_number="INV-100",
+        normalized_invoice_number="INV100",
+        invoice_date=date(2026, 3, 1),
+        supplier_name="Acme Corp",
+        normalized_supplier="acme",
+        currency="USD",
+        displayed_subtotal=Decimal("1000.00"),
+        invoice_discount_amount=Decimal("100.00"),
+        shipping_amount=Decimal("50.00"),
+        additional_fees=Decimal("25.00"),
+        credit_or_adjustment=Decimal("-40.00"),
+        tax_amount=Decimal("90.00"),
+        tax_mode=TaxMode.EXCLUSIVE,
+        line_tax_mode=LineTaxMode.TAX_EXCLUSIVE,
+        total=Decimal("1025.00"),
+        line_items=[
+            NormalizedLineItem(line_index=0, description="Item A", quantity=Decimal("10"), unit_price=Decimal("100.00"), line_total=Decimal("1000.00"))
+        ],
+    )
+    issues = validate_financial_record(rec)
+    assert not any(i.severity == IssueSeverity.ERROR for i in issues)
+
+
+def test_tax_inclusive_does_not_double_add_vat():
+    # Subtotal (including VAT): 1150, VAT included: 150, Shipping: 50, Total: 1200
+    rec = NormalizedFinancialRecord(
+        source_location="page_1",
+        invoice_number="INV-INCL-1",
+        normalized_invoice_number="INVINCL1",
+        invoice_date=date(2026, 3, 2),
+        supplier_name="EuroVendor GmbH",
+        normalized_supplier="eurovendor",
+        currency="EUR",
+        displayed_subtotal=Decimal("1150.00"),
+        net_subtotal=Decimal("1000.00"),
+        shipping_amount=Decimal("50.00"),
+        tax_amount=Decimal("150.00"),
+        tax_mode=TaxMode.INCLUSIVE,
+        line_tax_mode=LineTaxMode.TAX_INCLUSIVE,
+        total=Decimal("1200.00"),
+        line_items=[
+            NormalizedLineItem(line_index=0, description="Service (incl VAT)", line_total=Decimal("1150.00"))
+        ],
+    )
+    issues = validate_financial_record(rec)
+    assert not any(i.severity == IssueSeverity.ERROR for i in issues)
+
+
+def test_uncertain_component_emits_insufficient_not_mismatch():
+    rec = NormalizedFinancialRecord(
+        source_location="page_1",
+        invoice_number="INV-UNC-1",
+        normalized_invoice_number="INVUNC1",
+        invoice_date=date(2026, 3, 2),
+        supplier_name="Test Co",
+        normalized_supplier="test",
+        currency="USD",
+        displayed_subtotal=Decimal("500.00"),
+        tax_amount=None,
+        tax_mode=TaxMode.EXCLUSIVE,
+        total=Decimal("550.00"),
+        component_states={"tax_amount": ComponentPresence.UNCERTAIN},
+    )
+    issues = validate_financial_record(rec)
+    codes = {i.rule_code for i in issues}
+    assert "INSUFFICIENT_FINANCIAL_COMPONENTS" in codes
+    assert "TOTAL_ARITHMETIC_MISMATCH" not in codes
+
+
+def test_mixed_tax_mode_flags_ambiguity_instead_of_universal_formula():
+    rec = NormalizedFinancialRecord(
+        source_location="page_1",
+        invoice_number="INV-MIX-1",
+        normalized_invoice_number="INVMIX1",
+        invoice_date=date(2026, 3, 2),
+        supplier_name="Mixed Co",
+        normalized_supplier="mixed",
+        currency="USD",
+        displayed_subtotal=Decimal("500.00"),
+        tax_amount=Decimal("25.00"),
+        tax_mode=TaxMode.MIXED,
+        total=Decimal("510.00"),
+    )
+    issues = validate_financial_record(rec)
+    assert any(i.rule_code == "TAX_MODE_AMBIGUOUS" for i in issues)
+    assert not any(i.rule_code == "TOTAL_ARITHMETIC_MISMATCH" for i in issues)
+
+
+def test_currency_specific_precision_jpy_zero_decimals():
+    rec = NormalizedFinancialRecord(
+        source_location="page_1",
+        invoice_number="INV-JPY-1",
+        normalized_invoice_number="INVJPY1",
+        invoice_date=date(2026, 3, 2),
+        supplier_name="Tokyo Corp",
+        normalized_supplier="tokyo",
+        currency="JPY",
+        displayed_subtotal=Decimal("1000"),
+        tax_amount=Decimal("100"),
+        tax_mode=TaxMode.EXCLUSIVE,
+        total=Decimal("1101"),  # Within 2 JPY quantum tolerance
+    )
+    issues = validate_financial_record(rec)
+    assert not any(i.severity == IssueSeverity.ERROR for i in issues)
