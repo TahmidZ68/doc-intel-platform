@@ -116,3 +116,44 @@ def test_currency_specific_precision_jpy_zero_decimals():
     )
     issues = validate_financial_record(rec)
     assert not any(i.severity == IssueSeverity.ERROR for i in issues)
+
+
+def test_zero_confirmed_vs_missing_and_negative_credit_note():
+    zero_rec = NormalizedFinancialRecord(
+        source_location="page_1",
+        invoice_number="INV-ZERO-1",
+        normalized_invoice_number="INVZERO1",
+        invoice_date=date(2026, 3, 5),
+        supplier_name="Zero Fee Co",
+        normalized_supplier="zerofee",
+        currency="USD",
+        displayed_subtotal=Decimal("0.00"),
+        tax_amount=Decimal("0.00"),
+        tax_mode=TaxMode.EXCLUSIVE,
+        total=Decimal("0.00"),
+        component_states={
+            "displayed_subtotal": ComponentPresence.ZERO_CONFIRMED,
+            "tax_amount": ComponentPresence.ZERO_CONFIRMED,
+            "total": ComponentPresence.ZERO_CONFIRMED,
+        },
+    )
+    zero_issues = validate_financial_record(zero_rec)
+    assert not any(i.severity == IssueSeverity.ERROR for i in zero_issues)
+
+    credit_note = NormalizedFinancialRecord(
+        source_location="page_1",
+        record_subtype="INVOICE",
+        is_credit_note=True,
+        invoice_number="CN-2026-88",
+        normalized_invoice_number="CN202688",
+        invoice_date=date(2026, 3, 6),
+        supplier_name="Credit Vendor Ltd",
+        normalized_supplier="creditvendor",
+        currency="USD",
+        displayed_subtotal=Decimal("-200.00"),
+        tax_amount=Decimal("-20.00"),
+        tax_mode=TaxMode.EXCLUSIVE,
+        total=Decimal("-220.00"),
+    )
+    cn_issues = validate_financial_record(credit_note)
+    assert not any(i.severity == IssueSeverity.ERROR for i in cn_issues)

@@ -71,3 +71,12 @@ def test_valid_png_and_tiff_accepted(tmp_path: Path):
     img.save(tiff_buf, format="TIFF")
     res_tif = validate_and_store_upload("scan.tif", tiff_buf.getvalue(), settings=settings)
     assert res_tif.file_ext == "tiff"
+
+
+def test_path_traversal_filename_sanitized(tmp_path: Path):
+    settings = Settings(storage_dir=str(tmp_path))
+    pdf_stub = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+    res = validate_and_store_upload("../../etc/passwd/../../invoice.pdf", pdf_stub, settings=settings)
+    assert res.original_filename == "invoice.pdf"
+    assert res.storage_path.resolve().parent == settings.storage_path.resolve()
+    assert res.storage_path.exists()

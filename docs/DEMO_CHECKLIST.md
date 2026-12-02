@@ -20,4 +20,4 @@
    - Run `PDF_TO_EXCEL` and `PDF_TO_PDF` verification; highlight a deceptive matching-total discrepancy where `subtotal`/`tax` diverge; mark finding `RESOLVED`.
 6. **Intelligent Search (`/search`):**
    - Run Hybrid Search (`RRF`) across active versions; ask *"What is the total amount across invoices?"* (`CALCULATED` + `EXPLICIT_IN_DOCUMENT`) and an out-of-scope question (`INSUFFICIENT_EVIDENCE`).
-7. **Verification Artifacts:** Show `pytest -v` (`22/22 passed`), `eval/run_evaluation.py` metrics, and `docs/EVALUATION_REPORT.md`.
+7. **Verification Artifacts:** Show `pytest -v backend/tests` (`34/34 passed`), `GET /api/v1/audit-logs/verify`, `eval/run_retrieval_eval.py`, `eval/run_evaluation.py` metrics, and `docs/EVALUATION_REPORT.md`.

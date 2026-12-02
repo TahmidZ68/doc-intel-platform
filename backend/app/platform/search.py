@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -107,11 +108,16 @@ def hybrid_search_documents(
     category: str | None = None,
     supplier: str | None = None,
     needs_review: bool | None = None,
+    invoice_number: str | None = None,
+    date_from: str | date | None = None,
+    date_to: str | date | None = None,
+    min_amount: float | Decimal | None = None,
+    max_amount: float | Decimal | None = None,
     include_historical: bool = False,
     limit: int = 10,
     settings: Settings | None = None,
 ) -> list[dict[str, Any]]:
-    """Active-version-authoritative hybrid search (FTS + pgvector RRF)."""
+    """Active-version-authoritative hybrid search (FTS + pgvector RRF) with financial metadata filters."""
     q_norm = normalize_unicode_text(query, normalize_digits=True).strip()
     if not q_norm:
         return []
@@ -123,12 +129,40 @@ def hybrid_search_documents(
         stmt = stmt.where(Document.detected_language == language)
     if category:
         stmt = stmt.where(Document.category == category)
-    if supplier or needs_review is not None:
+    has_fin_filter = any(
+        v is not None and v != ""
+        for v in (supplier, needs_review, invoice_number, date_from, date_to, min_amount, max_amount)
+    )
+    if has_fin_filter:
         subq = select(FinancialRecord.document_id)
+        if not include_historical:
+            subq = subq.join(Document, FinancialRecord.document_id == Document.id).where(
+                FinancialRecord.version_id == Document.active_version_id
+            )
         if supplier:
             subq = subq.where(FinancialRecord.supplier_name.ilike(f"%{supplier}%"))
         if needs_review is not None:
             subq = subq.where(FinancialRecord.needs_review == needs_review)
+        if invoice_number:
+            inv_q = invoice_number.strip()
+            norm_q = re.sub(r"[^A-Za-z0-9]", "", inv_q).upper()
+            if norm_q:
+                subq = subq.where(
+                    FinancialRecord.invoice_number.ilike(f"%{inv_q}%")
+                    | FinancialRecord.normalized_invoice_number.ilike(f"%{norm_q}%")
+                )
+            else:
+                subq = subq.where(FinancialRecord.invoice_number.ilike(f"%{inv_q}%"))
+        if date_from:
+            d_from = date_from if isinstance(date_from, date) else date.fromisoformat(str(date_from))
+            subq = subq.where(FinancialRecord.invoice_date >= d_from)
+        if date_to:
+            d_to = date_to if isinstance(date_to, date) else date.fromisoformat(str(date_to))
+            subq = subq.where(FinancialRecord.invoice_date <= d_to)
+        if min_amount is not None:
+            subq = subq.where(FinancialRecord.total >= Decimal(str(min_amount)))
+        if max_amount is not None:
+            subq = subq.where(FinancialRecord.total <= Decimal(str(max_amount)))
         stmt = stmt.where(Document.id.in_(subq))
 
     rows = db.execute(stmt).all()

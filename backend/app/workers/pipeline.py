@@ -650,9 +650,17 @@ def process_document_version(
         doc = db.get(Document, document_id)
         job = db.get(ProcessingJob, job_id)
         if doc and job:
-            will_retry = can_retry and "CORRUPT" not in str(exc).upper()
+            err_code = getattr(exc, "code", "PROCESSING_ERROR")
+            non_retryable = err_code in {
+                "ENCRYPTED_PDF_UNSUPPORTED",
+                "EMPTY_PDF",
+                "CORRUPT_PDF",
+                "PDF_PAGE_LIMIT_EXCEEDED",
+                "SPREADSHEET_ROW_LIMIT_EXCEEDED",
+            } or "CORRUPT" in str(exc).upper()
+            will_retry = can_retry and not non_retryable
             doc.status = "PROCESSING" if will_retry else "FAILED"
-            doc.error_code = None if will_retry else "PROCESSING_ERROR"
+            doc.error_code = None if will_retry else err_code
             doc.error_message = str(exc)[:500]
             job.status = "RETRYING" if will_retry else "FAILED"
             job.error_trace = traceback.format_exc()[-4000:]

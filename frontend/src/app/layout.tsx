@@ -12,7 +12,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className="min-h-screen flex bg-slate-50 text-slate-900">
         <Sidebar />
-        <main className="flex-1 p-6 md:p-8 max-w-7xl mx-auto w-full overflow-x-hidden">
+        <main className="flex-1 pt-20 p-4 sm:p-6 md:pt-8 md:p-8 max-w-7xl mx-auto w-full overflow-x-hidden">
           {children}
         </main>
       </body>

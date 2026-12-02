@@ -50,6 +50,13 @@ def list_audit_logs(
     }
 
 
+@router.get("/audit-logs/verify")
+def verify_audit_chain(db: Session = Depends(get_db)):
+    from app.platform.audit import verify_audit_hash_chain
+
+    return verify_audit_hash_chain(db)
+
+
 @router.get("/metrics/summary")
 def get_metrics_summary(db: Session = Depends(get_db)):
     total_docs = db.execute(select(func.count(Document.id))).scalar_one() or 0

@@ -12,10 +12,19 @@ export default function ReconcilePage() {
   const [sourceIds, setSourceIds] = useState<string[]>([]);
   const [targetIds, setTargetIds] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [running, setRunning] = useState(false);
 
   const load = () => {
-    api.listDocuments().then((r) => setDocs(r.items)).catch(() => {});
-    api.listReconciliations().then((r) => setRuns(r.items)).catch(() => {});
+    setLoading(true);
+    Promise.all([api.listDocuments(), api.listReconciliations()])
+      .then(([d, r]) => {
+        setDocs(d.items);
+        setRuns(r.items);
+        setErr(null);
+      })
+      .catch((e: any) => setErr(e?.message || "Failed to load reconciliation data."))
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => {
@@ -28,6 +37,7 @@ export default function ReconcilePage() {
 
   const handleRun = async () => {
     setErr(null);
+    setRunning(true);
     try {
       const res = await api.runReconciliation({
         mode,
@@ -38,14 +48,21 @@ export default function ReconcilePage() {
       load();
     } catch (e: any) {
       setErr(e.message);
+    } finally {
+      setRunning(false);
     }
   };
 
   const handleFindingStatus = async (findingId: string, status: string) => {
-    await api.updateFindingStatus(findingId, status);
-    if (selectedRun) {
-      const refreshed = await api.getReconciliation(selectedRun.id);
-      setSelectedRun(refreshed);
+    setErr(null);
+    try {
+      await api.updateFindingStatus(findingId, status);
+      if (selectedRun) {
+        const refreshed = await api.getReconciliation(selectedRun.id);
+        setSelectedRun(refreshed);
+      }
+    } catch (e: any) {
+      setErr(e?.message || "Failed to update finding status.");
     }
   };
 
@@ -72,13 +89,14 @@ export default function ReconcilePage() {
           <button
             type="button"
             onClick={handleRun}
-            disabled={sourceIds.length === 0 || targetIds.length === 0}
+            disabled={running || sourceIds.length === 0 || targetIds.length === 0}
             className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium disabled:opacity-50 hover:bg-indigo-700"
           >
-            Run Cross-Verification
+            {running ? "Running..." : "Run Cross-Verification"}
           </button>
         </div>
 
+        {loading && <div className="text-xs text-slate-500">Loading documents and past reconciliation runs...</div>}
         {err && <div className="text-xs text-rose-700 bg-rose-50 p-3 rounded border border-rose-200">{err}</div>}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -1,0 +1,28 @@
+{
+  "corpus_documents": 8,
+  "labeled_queries": 10,
+  "embedding_backend": "deterministic_sha256_hash_projection_1536d",
+  "metrics_by_mode": {
+    "keyword": {
+      "queries_with_positives": 9,
+      "mean_recall_at_5": 1.0,
+      "mean_precision_at_5": 1.0,
+      "mrr": 1.0,
+      "negative_filter_exact_empty_rate": 1.0
+    },
+    "semantic": {
+      "queries_with_positives": 9,
+      "mean_recall_at_5": 1.0,
+      "mean_precision_at_5": 1.0,
+      "mrr": 1.0,
+      "negative_filter_exact_empty_rate": 1.0
+    },
+    "hybrid": {
+      "queries_with_positives": 9,
+      "mean_recall_at_5": 1.0,
+      "mean_precision_at_5": 1.0,
+      "mrr": 1.0,
+      "negative_filter_exact_empty_rate": 1.0
+    }
+  }
+}

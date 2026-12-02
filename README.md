@@ -1,47 +1,100 @@
 # Multilingual AI Document Intelligence & Reconciliation Platform
 
-A modular, format-agnostic **Universal Document Intelligence Engine** with **Financial Extraction, Deterministic Validation, and Cross-Document Reconciliation** as its first specialized domain module—built for `AI Engineer Task 1.3`.
+Production-grade full-stack platform combining a **Universal Document Engine** (digital/scanned PDF, JPG, PNG, TIFF, XLSX, BIFF8 XLS, CSV across English, Bengali, Arabic, and Chinese) with a **Financial Intelligence, Validation & Cross-Reconciliation Workbench**.
 
-## Key Architectural Highlights
+---
 
-1. **Universal Core vs. Specialized Financial Layer:** Ingestion, adaptive routing, multilingual detection, segmentation, and write-once `extraction_evidence` are decoupled from invoice/financial logic (`financial_records`, `Decimal` validation, PDF-PDF & PDF-Excel reconciliation).
-2. **Immutable Evidence & Append-Only Audit:**
-   - `extraction_evidence` is strictly write-once per processing version.
-   - Missing fields store `verification_status = MISSING` with explicit `missing_reason` (`NOT_PRESENT_IN_SOURCE`, `ILLEGIBLE_OCR`, etc.)—never fabricated values.
-   - Human edits (header and line-item patches) write to `manual_corrections` and update the active projection (`financial_records`), while PostgreSQL triggers enforce append-only immutability on `audit_logs`, `manual_corrections`, and `extraction_evidence`.
-3. **Version-Aware Reprocessing:** `documents.active_version_id` is the authoritative active-version pointer. Reprocessing creates version `N+1` without overwriting historical pages, chunks, extractions, or past `reconciliation_runs`.
-4. **Mathematically Sound `Decimal` Financial Validation:** Explicitly distinguishes `ZERO_CONFIRMED`, `VALUE_EXTRACTED`, `NOT_PRESENT`, and `UNCERTAIN`; handles `EXCLUSIVE`, `INCLUSIVE`, and `MIXED` tax structures, discounts, shipping, fees, signed `credit_or_adjustment`, and currency-specific decimal precision (`JPY` 0, `USD`/`EUR`/`BDT` 2, `KWD` 3).
-5. **Multilingual Foundation (`en`, `bn`, `ar`, `zh`):** Separates `detected_script`, `detected_language`, and `language_confidence`; preserves `raw_text` separate from Unicode NFC `normalized_text`; renders RTL (`dir="auto"`) safely; verifies installed OCR language packs via `/api/v1/health/capabilities`.
+## Key Capabilities
+
+- **Multi-Format & Safety-Hardened Ingestion:** Magic-byte validation (`PDF`, `JPG/JPEG`, `PNG`, `TIFF`, `XLSX`, `XLS`, `CSV`), encoding-first UTF-16/Latin-1/UTF-8 CSV handling, XLSX zip-bomb limits, path-traversal filename sanitization, and clean `ENCRYPTED_PDF_UNSUPPORTED` / `CORRUPT_PDF` / `SPREADSHEET_ROW_LIMIT_EXCEEDED` guards.
+- **Adaptive Multilingual OCR & Script Detection:** Streams large PDFs page-by-page (`1,000`+ pages within bounded memory), separates `primary_script` from `secondary_scripts`, routes Latin/CJK to RapidOCR and Bengali/Arabic (+ script-gated fallback) to Tesseract (`eng`, `ben`, `ara`, `chi_sim`), and preserves `raw_text` separately from Unicode-normalized `normalized_text`.
+- **Hybrid Structured Extraction (Groq / OpenAI-Compatible + Deterministic Fallback):** Uses strict JSON schema / `json_object` extraction (verified live against Groq `openai/gpt-oss-20b`), isolates document text in `<untrusted_document_content>` against prompt injection, rejects empty/malformed responses, and falls back deterministically when `LLM_API_KEY` is blank.
+- **Decimal Financial Arithmetic & Reconciliation:** Explicitly tracks tax-inclusive vs. tax-exclusive vs. mixed tax modes, discounts, shipping, fees, credit notes, `ZERO_CONFIRMED` vs. `NOT_PRESENT` vs. `UNCERTAIN`, currency-aware tolerances (`JPY` 0-decimal vs. 2-decimal), and PDF-to-PDF / PDF-to-Excel line-level reconciliation.
+- **Versioned Provenance & Immutable Audit Governance:** Separates write-once `extraction_evidence`, append-only `manual_corrections`, and SHA-256 hash-chained `audit_logs` (guarded by PostgreSQL triggers + `GET /api/v1/audit-logs/verify`) from mutable active projections and version-aware reprocessing (`v1`, `v2`, ...).
+- **Hybrid Search & Grounded RAG Q&A:** Combines keyword ranking, vector similarity (`pgvector` / deterministic SHA-256 hash fallback when `/embeddings` is unavailable), financial metadata filters (`invoice_number`, `date_from`, `date_to`, `min_amount`, `max_amount`, `supplier`, `language`, `category`, `needs_review`), and `/api/v1/search/ask` returning `CALCULATED`, `EXPLICIT_IN_DOCUMENT`, `AI_INTERPRETATION`, or `INSUFFICIENT_EVIDENCE`.
+
+---
+
+## Architecture Overview
+
+| Layer | Stack | Location |
+|---|---|---|
+| Frontend UI | Next.js 15, React, TypeScript, Tailwind CSS v3 | `frontend/` |
+| Backend API | FastAPI, Pydantic v2, SQLAlchemy 2.0, Alembic | `backend/app/api/`, `backend/app/db/` |
+| Document Engine | PyMuPDF, RapidOCR, Tesseract, OpenPyXL, xlrd, pandas | `backend/app/universal/` |
+| Financial Domain | Decimal Validator, Line-Item Reconciliation, Anomaly Checks | `backend/app/financial/` |
+| Background Workers | Celery + Redis | `backend/app/workers/` |
+| Database | PostgreSQL 16 + `pgvector` | `backend/alembic/`, `docker-compose.yml` |
+
+---
 
 ## Quick Start (Docker Compose)
 
+1. Configure environment variables:
+   ```bash
+   cp .env.example .env
+   ```
+   Optional: set `LLM_PROVIDER=groq`, `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL=openai/gpt-oss-20b`, and `LLM_API_KEY=<your_key>` in `.env` (leave blank for deterministic offline extraction).
+
+2. Start all services (`postgres`, `redis`, `backend`, `worker`, `frontend`):
+   ```bash
+   docker compose up -d --build
+   ```
+
+3. Verify readiness & OCR language packs:
+   ```bash
+   curl http://localhost:8000/api/v1/ready
+   curl http://localhost:8000/api/v1/health/capabilities
+   ```
+   *(If running with custom ports in `.env`, e.g., `BACKEND_HOST_PORT=8002` / `FRONTEND_HOST_PORT=3002`, adjust URLs accordingly.)*
+
+---
+
+## Local Development, Migrations & Verification Commands
+
 ```bash
-cp .env.example .env
-# Optional: set LLM_API_KEY for live OpenAI/Gemini structured extraction & embeddings
-# Leave blank to run with deterministic fallback extractors & hash embeddings
-
-docker compose up --build
-```
-
-- **Frontend Workbench:** `http://localhost:3000`
-- **Backend OpenAPI / Swagger:** `http://localhost:8000/docs`
-- **Capabilities Check:** `http://localhost:8000/api/v1/health/capabilities`
-
-## Local Development & Tests
-
-```bash
+# Database migrations (against PostgreSQL)
 cd backend
-python -m venv .venv
-# Activate venv, then:
-pip install -r requirements.txt
-pytest -v
-```
+alembic upgrade head
 
-## Reproducible Evaluation & 1,000-Page Benchmark
+# Automated backend regression suite (34 tests, isolated SQLite test DB)
+pytest -v backend/tests
 
-```bash
-python eval/generate_eval_dataset.py
+# Frontend production build check (Next.js 15)
+cd ../frontend && npm run build
+
+# Offline dataset evaluation & labeled retrieval benchmark
 python eval/run_evaluation.py
+python eval/run_retrieval_eval.py
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md), [docs/AI_PROMPTS.md](docs/AI_PROMPTS.md), and [docs/EVALUATION_REPORT.md](docs/EVALUATION_REPORT.md).
+---
+
+## Summary of Observed Verification Results
+
+- **Backend Automated Tests (`pytest -v backend/tests`):** **`34 / 34` passed** in `19.98s`.
+- **Frontend Production Build (`npm run build`):** Built cleanly across **`9 / 9` routes**.
+- **Retrieval Benchmark (`eval/run_retrieval_eval.py`):** `Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0` across `10` labeled multilingual & filtered queries (`deterministic_sha256_hash_projection_1536d` embedding backend).
+- **Live Groq Extraction (`openai/gpt-oss-20b`, `eval/run_groq_eval.py`):** `10 / 10` Digital PDF exact match, `5 / 8` Scanned/OCR exact match (`100%` on totals, taxes, dates, invoice numbers), and `en`/`bn`/`ar`/`zh` extraction verified end-to-end.
+- **Docker Stack (`PostgreSQL 16 + Celery + Redis + FastAPI + Next.js`):** Database immutability triggers blocked `UPDATE`/`DELETE` on `audit_logs`, `manual_corrections`, and `extraction_evidence`; PDF-PDF, PDF-Excel, versioning, OCR (`en`/`bn`/`ar`/`zh`), and UI routes verified live.
+
+---
+
+## Key Limitations
+
+- **Embeddings Fallback:** Groq does not provide a hosted `/embeddings` endpoint (`404`); unless `EMBEDDING_API_KEY` is configured for a provider offering dense neural embeddings, semantic vector search uses deterministic SHA-256 hash projection (`1536d`) and relies primarily on token overlap rather than paraphrase similarity.
+- **Synthetic Benchmark Fixtures:** Evaluation datasets (`eval/`) are generated/rendered fixtures rather than private enterprise production invoices.
+- **Auth Scope:** Endpoints do not enforce user login/rate-limiting by default and require a reverse proxy/gateway auth layer before multi-tenant internet exposure (see `docs/SECURITY_AUDIT.md`).
+
+---
+
+## Documentation Index
+
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Database Schema & Immutability](docs/DATABASE_SCHEMA.md)
+- [Empirical Evaluation Report](docs/EVALUATION_REPORT.md)
+- [Security & Hardening Audit](docs/SECURITY_AUDIT.md)
+- [Final Completion Audit (Phase 0)](docs/FINAL_COMPLETION_AUDIT.md)
+- [AI Disclosure & Prompts](docs/AI_DISCLOSURE.md) · [Detailed Prompts](docs/AI_PROMPTS.md)
+- [Live Demo Checklist](docs/DEMO_CHECKLIST.md)
+- [Final Submission Readiness Report](docs/FINAL_SUBMISSION_READINESS_REPORT.md)

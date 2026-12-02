@@ -9,12 +9,19 @@ import { RtlText } from "@/components/RtlText";
 export default function ReviewQueuePage() {
   const [records, setRecords] = useState<any[]>([]);
   const [onlyNeedsReview, setOnlyNeedsReview] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setLoading(true);
     api
       .listFinancialRecords(onlyNeedsReview ? true : undefined)
-      .then((res) => setRecords(res.items))
-      .catch(() => {});
+      .then((res) => {
+        setRecords(res.items);
+        setError(null);
+      })
+      .catch((e: any) => setError(e?.message || "Failed to load review queue."))
+      .finally(() => setLoading(false));
   }, [onlyNeedsReview]);
 
   return (
@@ -35,6 +42,12 @@ export default function ReviewQueuePage() {
           Needs review only
         </label>
       </div>
+
+      {error && (
+        <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+          {error}
+        </div>
+      )}
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
         <table className="w-full text-sm text-left">
@@ -76,7 +89,14 @@ export default function ReviewQueuePage() {
                 </td>
               </tr>
             ))}
-            {records.length === 0 && (
+            {loading && records.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                  Loading review queue...
+                </td>
+              </tr>
+            )}
+            {!loading && records.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                   No financial records in queue.

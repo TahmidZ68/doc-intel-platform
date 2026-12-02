@@ -289,8 +289,17 @@ def _call_structured_json(
                     {"role": "user", "content": user_prompt},
                 ],
             )
-            content = _strip_json_fences(resp2.choices[0].message.content or "{}")
-            parsed2 = schema_cls.model_validate_json(content)
+            choices2 = getattr(resp2, "choices", None) or []
+            if not choices2:
+                raise ValueError("LLM response returned no choices")
+            raw_msg = getattr(choices2[0].message, "content", None)
+            if raw_msg is None or not str(raw_msg).strip():
+                raise ValueError("LLM response returned empty content")
+            content = _strip_json_fences(str(raw_msg))
+            decoded = json.loads(content)
+            if not isinstance(decoded, dict):
+                raise ValueError(f"Expected JSON object from LLM, got {type(decoded).__name__}")
+            parsed2 = schema_cls.model_validate(decoded)
             usage2 = getattr(resp2, "usage", None)
             return parsed2, (getattr(usage2, "prompt_tokens", 0) or 0), (getattr(usage2, "completion_tokens", 0) or 0)
         except Exception as exc:

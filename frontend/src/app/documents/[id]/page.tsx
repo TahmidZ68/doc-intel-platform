@@ -12,11 +12,28 @@ export default function DocumentDetailPage() {
   const [data, setData] = useState<any>(null);
   const [versionId, setVersionId] = useState<string | undefined>(undefined);
   const [showNormalized, setShowNormalized] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.getDocument(id, versionId).then(setData).catch(() => {});
+    api
+      .getDocument(id, versionId)
+      .then((d) => {
+        setData(d);
+        setError(null);
+      })
+      .catch((e: any) => setError(e?.message || "Failed to load document details."));
   }, [id, versionId]);
 
+  if (error) {
+    return (
+      <div className="space-y-4">
+        <Link href="/documents" className="text-xs text-indigo-600 hover:underline">
+          ← Back to Documents
+        </Link>
+        <div className="p-4 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">{error}</div>
+      </div>
+    );
+  }
   if (!data) return <div className="text-sm text-slate-500">Loading document...</div>;
   const doc = data.document;
 

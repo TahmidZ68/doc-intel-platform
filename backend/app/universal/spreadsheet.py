@@ -142,8 +142,20 @@ def _dataframe_to_parsed_sheet(sheet_name: str, sheet_idx: int, df_raw: pd.DataF
     )
 
 
+class SpreadsheetValidationError(ValueError):
+    def __init__(self, code: str, message: str):
+        self.code = code
+        self.message = message
+        super().__init__(message)
+
+
 def parse_spreadsheet(file_path: Path, file_ext: str) -> list[ParsedSheet]:
+    from app.config import get_settings
+
+    settings = get_settings()
+    max_rows = getattr(settings, "max_spreadsheet_rows", 10000)
     ext = file_ext.lower()
+
     if ext == "csv":
         content = file_path.read_bytes()
         encoding, delimiter = validate_csv_content(content)
@@ -155,15 +167,64 @@ def parse_spreadsheet(file_path: Path, file_ext: str) -> list[ParsedSheet]:
             dtype=object,
             keep_default_na=True,
         )
+        if len(df.index) > max_rows:
+            raise SpreadsheetValidationError(
+                "SPREADSHEET_ROW_LIMIT_EXCEEDED",
+                f"CSV row count {len(df.index)} exceeds max limit {max_rows}.",
+            )
         return [_dataframe_to_parsed_sheet("csv", 0, df)]
 
-    if ext in {"xlsx", "xls"}:
-        engine = "openpyxl" if ext == "xlsx" else "xlrd"
-        xl = pd.ExcelFile(file_path, engine=engine)
-        sheets: list[ParsedSheet] = []
-        for idx, name in enumerate(xl.sheet_names):
+    if ext == "xlsx":
+        import openpyxl
+
+        wb = openpyxl.load_workbook(file_path, data_only=True)
+        try:
+            sheets: list[ParsedSheet] = []
+            visible_names = [ws.title for ws in wb.worksheets if ws.sheet_state == "visible"]
+            target_names = visible_names or [ws.title for ws in wb.worksheets]
+            for idx, name in enumerate(target_names):
+                ws = wb[name]
+                max_r = ws.max_row or 0
+                max_c = ws.max_column or 0
+                if max_r > max_rows:
+                    raise SpreadsheetValidationError(
+                        "SPREADSHEET_ROW_LIMIT_EXCEEDED",
+                        f"Sheet '{name}' row count {max_r} exceeds max limit {max_rows}.",
+                    )
+                grid: list[list[Any]] = [
+                    [ws.cell(r, c).value for c in range(1, max_c + 1)]
+                    for r in range(1, max_r + 1)
+                ]
+                # Propagate top-left values across merged ranges so headers and grouped invoice cells survive parsing
+                for rng in ws.merged_cells.ranges:
+                    top_val = grid[rng.min_row - 1][rng.min_col - 1]
+                    for r in range(rng.min_row - 1, rng.max_row):
+                        for c in range(rng.min_col - 1, rng.max_col):
+                            if grid[r][c] is None:
+                                grid[r][c] = top_val
+                df = pd.DataFrame(grid, dtype=object) if grid else pd.DataFrame()
+                sheets.append(_dataframe_to_parsed_sheet(str(name), idx, df))
+            return sheets
+        finally:
+            wb.close()
+
+    if ext == "xls":
+        import xlrd
+
+        book = xlrd.open_workbook(str(file_path))
+        visible_indices = [i for i in range(book.nsheets) if book.sheet_by_index(i).visibility == 0]
+        target_indices = visible_indices or list(range(book.nsheets))
+        xl = pd.ExcelFile(file_path, engine="xlrd")
+        sheets = []
+        for out_idx, sheet_idx in enumerate(target_indices):
+            name = str(xl.sheet_names[sheet_idx])
             df = pd.read_excel(xl, sheet_name=name, header=None, dtype=object)
-            sheets.append(_dataframe_to_parsed_sheet(str(name), idx, df))
+            if len(df.index) > max_rows:
+                raise SpreadsheetValidationError(
+                    "SPREADSHEET_ROW_LIMIT_EXCEEDED",
+                    f"Sheet '{name}' row count {len(df.index)} exceeds max limit {max_rows}.",
+                )
+            sheets.append(_dataframe_to_parsed_sheet(name, out_idx, df))
         return sheets
 
     raise ValueError(f"Unsupported spreadsheet extension: {file_ext}")

@@ -14,6 +14,13 @@ from app.universal.language import detect_script_and_language, normalize_unicode
 from app.universal.ocr_engine import extract_image_frames_bgr, run_ocr_on_bgr
 
 
+class PDFExtractionError(Exception):
+    def __init__(self, code: str, message: str):
+        self.code = code
+        self.message = message
+        super().__init__(message)
+
+
 def _is_garbled_text(text: str) -> bool:
     if not text:
         return True
@@ -57,11 +64,24 @@ def stream_pdf_pages(
 ) -> Generator[PageContent, None, None]:
     """Stream PDF pages lazily so 1,000-page PDFs stay within bounded memory."""
     settings = get_settings()
-    doc = fitz.open(str(file_path))
     try:
+        doc = fitz.open(str(file_path))
+    except Exception as exc:
+        raise PDFExtractionError("CORRUPT_PDF", f"Unable to open PDF document: {exc}") from exc
+    try:
+        if getattr(doc, "is_encrypted", False) or getattr(doc, "needs_pass", False):
+            raise PDFExtractionError(
+                "ENCRYPTED_PDF_UNSUPPORTED",
+                "Password-protected or encrypted PDF documents are not supported.",
+            )
         total_pages = len(doc)
+        if total_pages == 0:
+            raise PDFExtractionError("EMPTY_PDF", "PDF document contains zero pages.")
         if total_pages > settings.max_pdf_pages:
-            raise ValueError(f"PDF page count {total_pages} exceeds max limit {settings.max_pdf_pages}")
+            raise PDFExtractionError(
+                "PDF_PAGE_LIMIT_EXCEEDED",
+                f"PDF page count {total_pages} exceeds max limit {settings.max_pdf_pages}",
+            )
 
         stop = min(total_pages, end_page) if end_page is not None else total_pages
         for idx in range(start_page, stop):
@@ -138,8 +158,21 @@ def stream_pdf_pages(
 
 
 def get_pdf_page_count(file_path: Path) -> int:
-    with fitz.open(str(file_path)) as doc:
-        return len(doc)
+    try:
+        with fitz.open(str(file_path)) as doc:
+            if getattr(doc, "is_encrypted", False) or getattr(doc, "needs_pass", False):
+                raise PDFExtractionError(
+                    "ENCRYPTED_PDF_UNSUPPORTED",
+                    "Password-protected or encrypted PDF documents are not supported.",
+                )
+            total = len(doc)
+            if total == 0:
+                raise PDFExtractionError("EMPTY_PDF", "PDF document contains zero pages.")
+            return total
+    except PDFExtractionError:
+        raise
+    except Exception as exc:
+        raise PDFExtractionError("CORRUPT_PDF", f"Unable to inspect PDF document: {exc}") from exc
 
 
 def extract_image_file_pages(file_path: Path, language_hint: str | None = None) -> list[PageContent]:

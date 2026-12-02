@@ -77,3 +77,177 @@ def test_multisheet_xlsx_with_banner_rows_and_line_grouping(tmp_path: Path):
     assert rec.invoice_number == "INV-55"
     assert len(rec.line_items) == 2
     assert any(e.row_index == 4 for e in ev)
+
+
+def _build_minimal_biff8_xls(rows: list[list], sheet_name: str = "Invoices") -> bytes:
+    import struct
+
+    def _rec(rt: int, d: bytes) -> bytes:
+        return struct.pack("<HH", rt, len(d)) + d
+
+    bof_wb = _rec(0x0809, struct.pack("<HHHHHH", 0x0600, 0x0005, 0x0DBB, 0x07CC, 0, 0))
+    codepage = _rec(0x0042, struct.pack("<H", 1252))
+    bof_sh = _rec(0x0809, struct.pack("<HHHHHH", 0x0600, 0x0010, 0x0DBB, 0x07CC, 0, 0))
+    cells = bytearray()
+    for r_idx, row in enumerate(rows):
+        for c_idx, val in enumerate(row):
+            if isinstance(val, (int, float)):
+                cells += _rec(0x0203, struct.pack("<HHHd", r_idx, c_idx, 0, float(val)))
+            elif val is not None:
+                sb = str(val).encode("latin-1")
+                cells += _rec(0x0204, struct.pack("<HHHHB", r_idx, c_idx, 0, len(sb), 0) + sb)
+    sh_stream = bof_sh + bytes(cells) + _rec(0x000A, b"")
+    name_b = sheet_name.encode("latin-1")
+    bs_placeholder = _rec(0x0085, struct.pack("<IHBB", 0, 0, len(name_b), 0) + name_b)
+    eof_wb = _rec(0x000A, b"")
+    wb_offset = len(bof_wb) + len(codepage) + len(bs_placeholder) + len(eof_wb)
+    bs_real = _rec(0x0085, struct.pack("<IHBB", wb_offset, 0, len(name_b), 0) + name_b)
+    wb_bytes = bof_wb + codepage + bs_real + eof_wb + sh_stream
+
+    pad_len = max(4096, ((len(wb_bytes) + 511) // 512) * 512)
+    stream = wb_bytes + b"\x00" * (pad_len - len(wb_bytes))
+    n_stream_secs = len(stream) // 512
+    hdr = bytearray(512)
+    hdr[0:8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+    struct.pack_into("<HHHHH", hdr, 0x18, 0x003E, 0x0003, 0xFFFE, 9, 6)
+    struct.pack_into("<III", hdr, 0x2C, 1, 1, 0)
+    struct.pack_into("<IIIII", hdr, 0x38, 4096, 0xFFFFFFFE, 0, 0xFFFFFFFE, 0)
+    struct.pack_into("<109I", hdr, 0x4C, *([0] + [0xFFFFFFFF] * 108))
+    fat = [0xFFFFFFFF] * 128
+    fat[0] = 0xFFFFFFFD
+    fat[1] = 0xFFFFFFFE
+    for i in range(n_stream_secs):
+        sec = 2 + i
+        fat[sec] = (sec + 1) if i < n_stream_secs - 1 else 0xFFFFFFFE
+    fat_sec = struct.pack("<128I", *fat)
+    dir_sec = bytearray(512)
+
+    def _entry(off: int, name: str, etype: int, left: int, right: int, child: int, start_sec: int, size: int) -> None:
+        u = name.encode("utf-16-le") + b"\x00\x00"
+        dir_sec[off : off + len(u)] = u
+        struct.pack_into("<HBB", dir_sec, off + 0x40, len(u), etype, 1)
+        struct.pack_into("<III", dir_sec, off + 0x44, left, right, child)
+        struct.pack_into("<II", dir_sec, off + 0x74, start_sec, size)
+
+    _entry(0, "Root Entry", 5, 0xFFFFFFFF, 0xFFFFFFFF, 1, 0xFFFFFFFE, 0)
+    _entry(128, "Workbook", 2, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 2, pad_len)
+    return bytes(hdr) + fat_sec + bytes(dir_sec) + stream
+
+
+def test_real_binary_xls_parsing_and_upload(test_env, tmp_path: Path):
+    client, _, _ = test_env
+    xls_bytes = _build_minimal_biff8_xls([
+        ["Invoice No", "Invoice Date", "Supplier", "Currency", "Subtotal", "Tax", "Total"],
+        ["INV-XLS-77", "2026-04-12", "Legacy XLS Supplies", "USD", 400.0, 20.0, 420.0],
+    ])
+    xls_path = tmp_path / "legacy.xls"
+    xls_path.write_bytes(xls_bytes)
+
+    sheets = parse_spreadsheet(xls_path, "xls")
+    assert len(sheets) == 1
+    mapped = map_spreadsheet_to_financial_records(sheets[0])
+    assert len(mapped) == 1
+    assert mapped[0][0].invoice_number == "INV-XLS-77"
+    assert float(mapped[0][0].total) == 420.0
+
+    up = client.post(
+        "/api/v1/documents/upload",
+        files=[("files", ("legacy.xls", xls_bytes, "application/vnd.ms-excel"))],
+    )
+    assert up.status_code == 202
+    doc_id = up.json()["uploaded"][0]["document_id"]
+    detail = client.get(f"/api/v1/documents/{doc_id}").json()
+    assert detail["document"]["status"] == "COMPLETED"
+    assert detail["financial_records"][0]["invoice_number"] == "INV-XLS-77"
+
+
+def test_xlsx_hidden_sheets_merged_cells_empty_and_row_limit(tmp_path: Path, monkeypatch):
+    import openpyxl
+    import pytest
+    from app.config import Settings
+    from app.universal.spreadsheet import SpreadsheetValidationError
+
+    xlsx_path = tmp_path / "merged_hidden.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "VisibleData"
+    ws.append(["Invoice No", "Supplier", "Description", "Quantity", "Unit Price", "Line Total", "Total"])
+    ws.append(["INV-M-10", "MergeCo", "Item A", 2, 50.0, 100.0, 250.0])
+    ws.append([None, None, "Item B", 3, 50.0, 150.0, 250.0])
+    ws.merge_cells("A2:A3")
+    ws.merge_cells("B2:B3")
+    ws.merge_cells("G2:G3")
+
+    hidden = wb.create_sheet("HiddenAuditSheet")
+    hidden.sheet_state = "hidden"
+    hidden.append(["Invoice No", "Total"])
+    hidden.append(["SECRET-999", 9999.0])
+    wb.save(xlsx_path)
+
+    sheets = parse_spreadsheet(xlsx_path, "xlsx")
+    assert len(sheets) == 1  # hidden sheet excluded
+    assert sheets[0].sheet_name == "VisibleData"
+    mapped = map_spreadsheet_to_financial_records(sheets[0])
+    assert len(mapped) == 1
+    assert mapped[0][0].invoice_number == "INV-M-10"
+    assert len(mapped[0][0].line_items) == 2
+
+    empty_xlsx = tmp_path / "empty.xlsx"
+    wb_empty = openpyxl.Workbook()
+    wb_empty.save(empty_xlsx)
+    empty_sheets = parse_spreadsheet(empty_xlsx, "xlsx")
+    assert len(empty_sheets) == 1
+    assert map_spreadsheet_to_financial_records(empty_sheets[0]) == []
+
+    monkeypatch.setattr(
+        "app.config.get_settings",
+        lambda: Settings(max_spreadsheet_rows=2),
+    )
+    with pytest.raises(SpreadsheetValidationError) as exc:
+        parse_spreadsheet(xlsx_path, "xlsx")
+    assert exc.value.code == "SPREADSHEET_ROW_LIMIT_EXCEEDED"
+
+
+def test_encrypted_pdf_rejected_cleanly(test_env, tmp_path: Path):
+    import pymupdf as fitz
+    import pytest
+    from app.universal.pdf_extractor import PDFExtractionError, get_pdf_page_count
+
+    enc_path = tmp_path / "encrypted.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "Secret Invoice INV-ENC-1 Total: 100.00")
+    doc.save(
+        str(enc_path),
+        encryption=fitz.PDF_ENCRYPT_AES_256,
+        owner_pw="owner123",
+        user_pw="user123",
+    )
+    doc.close()
+
+    with pytest.raises(PDFExtractionError) as exc:
+        get_pdf_page_count(enc_path)
+    assert exc.value.code == "ENCRYPTED_PDF_UNSUPPORTED"
+
+    client, _, _ = test_env
+    up = client.post(
+        "/api/v1/documents/upload",
+        files=[("files", ("encrypted.pdf", enc_path.read_bytes(), "application/pdf"))],
+    )
+    assert up.status_code == 202
+    doc_id = up.json()["uploaded"][0]["document_id"]
+    detail = client.get(f"/api/v1/documents/{doc_id}").json()
+    assert detail["document"]["status"] == "FAILED"
+    assert detail["document"]["error_code"] == "ENCRYPTED_PDF_UNSUPPORTED"
+
+    corrupt_path = tmp_path / "corrupt.pdf"
+    corrupt_path.write_bytes(b"%PDF-1.4\nthis_is_corrupted_binary_payload")
+    up_bad = client.post(
+        "/api/v1/documents/upload",
+        files=[("files", ("corrupt.pdf", corrupt_path.read_bytes(), "application/pdf"))],
+    )
+    assert up_bad.status_code == 202
+    bad_id = up_bad.json()["uploaded"][0]["document_id"]
+    bad_detail = client.get(f"/api/v1/documents/{bad_id}").json()
+    assert bad_detail["document"]["status"] == "FAILED"
+    assert bad_detail["document"]["error_code"] in {"CORRUPT_PDF", "EMPTY_PDF"}

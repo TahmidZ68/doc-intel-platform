@@ -87,4 +87,8 @@ export const api = {
     }),
 
   listAuditLogs: () => request<{ items: any[] }>("/api/v1/audit-logs"),
+  verifyAuditChain: () =>
+    request<{ valid: boolean; checked_entries: number; broken_entry_id: string | null; reason: string | null }>(
+      "/api/v1/audit-logs/verify"
+    ),
 };

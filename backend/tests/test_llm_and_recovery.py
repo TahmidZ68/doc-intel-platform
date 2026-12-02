@@ -156,3 +156,73 @@ def test_partial_pdf_page_failure_isolation(test_env, monkeypatch):
     doc_res = client.get(f"/api/v1/documents/{doc_id}").json()
     assert doc_res["document"]["status"] == "PARTIAL"
     assert len(doc_res["financial_records"]) == 1
+
+
+def test_llm_empty_malformed_wrong_type_and_rate_limit_retry(monkeypatch):
+    import pytest
+
+    monkeypatch.setattr("time.sleep", lambda s: None)
+
+    def _make_client(mode_seq: list[str]):
+        calls = {"n": 0}
+
+        class _FakeCompletions:
+            def create(self, **kwargs):
+                idx = min(calls["n"], len(mode_seq) - 1)
+                calls["n"] += 1
+                mode = mode_seq[idx]
+                if mode == "429":
+                    raise RuntimeError("429 Too Many Requests / rate limit exceeded")
+                if mode == "empty_choices":
+                    return SimpleNamespace(choices=[], usage=None)
+                if mode == "empty_content":
+                    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="   "))], usage=None)
+                if mode == "non_dict":
+                    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="[1, 2, 3]"))], usage=None)
+                if mode == "bad_json":
+                    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="{bad"))], usage=None)
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({
+                        "record_subtype": "INVOICE",
+                        "invoice_number": "INV-RETRY-1",
+                        "supplier_name": "Retry Co",
+                        "total": "99.00",
+                        "evidence_quotes": {"invoice_number": "INV-RETRY-1", "total": "99.00"},
+                    })))],
+                    usage=SimpleNamespace(prompt_tokens=10, completion_tokens=5),
+                )
+
+        class _FakeBetaCompletions:
+            def parse(self, **kwargs):
+                raise RuntimeError("unsupported")
+
+        class _FakeOpenAI:
+            def __init__(self, **kwargs):
+                self.chat = SimpleNamespace(completions=_FakeCompletions())
+                self.beta = SimpleNamespace(chat=SimpleNamespace(completions=_FakeBetaCompletions()))
+
+        import openai
+        monkeypatch.setattr(openai, "OpenAI", _FakeOpenAI)
+
+    cfg = Settings(llm_provider="groq", llm_api_key="test-key", llm_model="openai/gpt-oss-20b")
+
+    _make_client(["empty_choices"])
+    with pytest.raises(ValueError, match="no choices"):
+        extract_invoice_structured("Invoice INV-1", DocumentCategory.INVOICE, settings=cfg)
+
+    _make_client(["empty_content"])
+    with pytest.raises(ValueError, match="empty content"):
+        extract_invoice_structured("Invoice INV-1", DocumentCategory.INVOICE, settings=cfg)
+
+    _make_client(["non_dict"])
+    with pytest.raises(ValueError, match="Expected JSON object"):
+        extract_invoice_structured("Invoice INV-1", DocumentCategory.INVOICE, settings=cfg)
+
+    _make_client(["bad_json"])
+    with pytest.raises(json.JSONDecodeError):
+        extract_invoice_structured("Invoice INV-1", DocumentCategory.INVOICE, settings=cfg)
+
+    _make_client(["429", "ok"])
+    recovered = extract_invoice_structured("Invoice INV-RETRY-1 Total: 99.00", DocumentCategory.INVOICE, settings=cfg)
+    assert recovered.used_llm is True
+    assert recovered.parsed.invoice_number == "INV-RETRY-1"

@@ -14,7 +14,7 @@
    - All evaluation files are generated fixtures rather than real production vendor documents; exact `n` denominators are reported for every metric.
    - `confidence_heuristic_v1` remains an uncalibrated provisional triage heuristic.
 3. **SQLite Unit Tests vs. PostgreSQL Live Integration:**
-   - The `23` automated `pytest` tests run against an isolated **SQLite** test DB (`run_tasks_eager=true`), while live integration checks (`eval/verify_live_stack.py`) ran against real **PostgreSQL 16 + `pgvector` + Redis + Celery + Next.js** inside Docker Compose.
+   - The `34` automated `pytest` tests run against an isolated **SQLite** test DB (`run_tasks_eager=true`), while live integration checks (`eval/verify_live_stack.py`) ran against real **PostgreSQL 16 + `pgvector` + Redis + Celery + Next.js** inside Docker Compose.
 4. **Memory Measurement Distinction:**
    - `tracemalloc` numbers reflect **Python heap allocations only** (excluding native C/ONNX/PyMuPDF buffers).
    - `docker stats --no-stream` numbers reflect **observed container RSS snapshots at measurement time**, not continuous peak RSS across the entire workload.
@@ -118,10 +118,14 @@ Executed against all 5 Linux containers (`pgvector/pgvector:pg16`, `redis:7-alpi
 
 ---
 
-## Part C — Automated Test Suite Summary
+## Part C — Automated Test Suite & Retrieval Benchmark Summary
 
-- **`pytest -v backend/tests`:** **26 / 26 passed** (`21.95s`, SQLite test DB; includes mocked Groq/OpenAI `json_object` fallback, prompt-injection delimiter test, simulated failed-job `/reprocess` recovery, and mid-PDF `PARTIAL` page isolation).
+- **`pytest -v backend/tests`:** **34 / 34 passed** (`19.98s`, SQLite test DB; includes real BIFF8 `.xls` upload & mapping, hidden/merged/empty/row-capped `.xlsx`, encrypted/corrupt PDF rejection, path-traversal filename sanitization, mocked Groq `json_object` fallback + empty/malformed/429 retry handling, prompt-injection delimiter test, zero-confirmed/credit-note validation, partial reconciliation & currency mismatch, mid-pipeline DB rollback recovery, and `verify_audit_hash_chain` tamper detection).
 - **`next build`:** Compiled and typechecked cleanly (`9/9` routes).
+- **Labeled Hybrid Retrieval Benchmark (`eval/run_retrieval_eval.py` -> `eval/results/retrieval_eval.json`):**
+  - **Corpus:** `8` synthetic multilingual financial documents (`en`, `bn`, `ar`, `zh`, invoice, purchase order, receipt, `.xlsx` ledger) with `10` labeled queries (including negative filter queries).
+  - **Embedding Backend Disclosure:** `deterministic_sha256_hash_projection_1536d` (hash fallback; does not evaluate semantic paraphrase recall).
+  - **Measured Scores:** `keyword` (`Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0`), `semantic` (`Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0`), `hybrid` (`Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0`), `negative_filter_exact_empty_rate = 1.0`.
 
 ---
 
@@ -147,7 +151,8 @@ Executed with real API calls against Groq (`openai/gpt-oss-20b`) using `eval/run
 ---
 
 ## Part E — Archived Verification Artifacts
-- `eval/results/pytest_results.txt` — **`26 / 26` passed in `21.95s`**
+- `eval/results/pytest_results.txt` — **`34 / 34` passed in `19.98s`**
+- `eval/results/retrieval_eval.json` — Labeled retrieval & metadata filter benchmark (`Recall@5`, `Precision@5`, `MRR`)
 - `eval/results/offline_eval_results.json` — Offline deterministic evaluation & 1,000p/20p benchmarks
 - `eval/results/groq_live_eval.json` — Live Groq `openai/gpt-oss-20b` extraction evaluation
 - `eval/results/live_groq_stack_results.json` — Complete live Docker Compose + Groq + Postgres triggers verification JSON

@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     storage_dir: str = "./storage"
     max_file_mb: int = 100
     max_pdf_pages: int = 1500
+    max_spreadsheet_rows: int = 10000
     max_xlsx_uncompressed_mb: int = 200
     max_xlsx_compression_ratio: int = 50
     max_zip_entries: int = 2000

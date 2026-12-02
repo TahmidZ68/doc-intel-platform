@@ -124,10 +124,31 @@ def test_vertical_slice_upload_extract_validate_correct_reconcile_reprocess(test
     assert len(rdata["source_version_ids"]) == 1
     assert len(rdata["target_version_ids"]) == 1
 
-    # 6. Search + Grounded Ask (and INSUFFICIENT_EVIDENCE check)
+    # 6. Search + Metadata Filters + Grounded Ask (and INSUFFICIENT_EVIDENCE check)
     srch = client.get("/api/v1/search", params={"q": "Widget A"})
     assert srch.status_code == 200
     assert len(srch.json()["results"]) >= 1
+
+    srch_filtered_ok = client.get(
+        "/api/v1/search",
+        params={
+            "q": "Widget A",
+            "invoice_number": "INV-2026-001",
+            "date_from": "2026-03-01",
+            "date_to": "2026-03-31",
+            "min_amount": 1000,
+            "max_amount": 1500,
+        },
+    )
+    assert srch_filtered_ok.status_code == 200
+    assert len(srch_filtered_ok.json()["results"]) >= 1
+
+    srch_filtered_none = client.get(
+        "/api/v1/search",
+        params={"q": "Widget A", "min_amount": 50000},
+    )
+    assert srch_filtered_none.status_code == 200
+    assert srch_filtered_none.json()["results"] == []
 
     ask_ok = client.post("/api/v1/search/ask", json={"question": "What is the total amount across invoices?"})
     assert ask_ok.status_code == 200
