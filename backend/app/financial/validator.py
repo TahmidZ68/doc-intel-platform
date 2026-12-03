@@ -30,7 +30,7 @@ def validate_financial_record(
     exact_tol = max(quantum * 2, Decimal("0.02") if quantum <= Decimal("0.01") else quantum * 2)
     pct_tol = max(exact_tol, abs(record.total or Decimal("0")) * Decimal("0.005"))
 
-    # 1. Missing mandatory fields
+    # Mandatory fields check (receipts often lack invoice numbers)
     required = ["invoice_date", "supplier_name", "total", "currency"]
     if record.record_subtype != "RECEIPT":
         required.insert(0, "invoice_number")
@@ -46,7 +46,7 @@ def validate_financial_record(
                 )
             )
 
-    # 2. Negative total check without credit note indicator
+    # Guard against negative totals when no credit note flag was extracted
     if record.total is not None and record.total < Decimal("0") and not record.is_credit_note:
         issues.append(
             ValidationIssueOut(
@@ -57,7 +57,7 @@ def validate_financial_record(
             )
         )
 
-    # 3. Uncertain numeric components guard
+    # Emit insufficiency warning rather than hard mismatch if components were uncertain
     uncertain_fields = [k for k, st in record.component_states.items() if st == ComponentPresence.UNCERTAIN]
     if uncertain_fields:
         issues.append(
@@ -70,7 +70,7 @@ def validate_financial_record(
             )
         )
 
-    # 4. Individual line-item arithmetic check
+    # Line-item arithmetic consistency
     line_sum = Decimal("0")
     lines_complete = bool(record.line_items)
     for li in record.line_items:
@@ -95,7 +95,7 @@ def validate_financial_record(
                     )
                 )
 
-    # 5. Document-level arithmetic (requires total + displayed_subtotal and no UNCERTAIN charges)
+    # Document-level arithmetic (skipped when subtotal/total missing or components uncertain)
     disc, disc_ok = _neutral_if_absent(record.invoice_discount_amount, record.component_states.get("invoice_discount_amount"))
     ship, ship_ok = _neutral_if_absent(record.shipping_amount, record.component_states.get("shipping_amount"))
     fees, fees_ok = _neutral_if_absent(record.additional_fees, record.component_states.get("additional_fees"))
@@ -231,7 +231,7 @@ def validate_financial_record(
                     )
                 )
 
-    # 6. Duplicate invoice detection (normalized composite business key + near-duplicate)
+    # Composite key + fuzzy date/amount duplicate detection
     for rec_id, norm_sup, norm_inv, inv_date, other_total in existing_records:
         if current_record_id and rec_id == current_record_id:
             continue

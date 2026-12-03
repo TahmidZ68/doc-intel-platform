@@ -35,9 +35,7 @@ def new_uuid() -> str:
     return str(uuid.uuid4())
 
 
-# =====================================================================
-# A. UNIVERSAL DOCUMENT INTELLIGENCE (8 TABLES)
-# =====================================================================
+# Universal document storage models
 
 
 class Document(Base):
@@ -232,9 +230,7 @@ class DocumentChunk(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
-# =====================================================================
-# B. SPECIALIZED FINANCIAL INTELLIGENCE (5 TABLES)
-# =====================================================================
+# Financial projection and reconciliation models
 
 
 class FinancialRecord(Base):
@@ -376,9 +372,7 @@ class ReconciliationFinding(Base):
     run: Mapped[ReconciliationRun] = relationship(back_populates="findings")
 
 
-# =====================================================================
-# C. SHARED PLATFORM GOVERNANCE — APPEND-ONLY (2 TABLES)
-# =====================================================================
+# Append-only audit and manual correction models
 
 
 class ManualCorrection(Base):

@@ -105,7 +105,7 @@ def validate_csv_content(content: bytes) -> tuple[str, str]:
     if not sample:
         raise IngestionValidationError("EMPTY_FILE", "CSV file is empty.")
 
-    # Step 1 & 2: Detect encoding first (handles UTF-16 BOM / UTF-8-SIG / UTF-8 / Latin-1)
+    # Decode before inspecting control chars so UTF-16 BOM/NUL bytes do not trigger false positives
     encoding: str | None = None
     decoded_sample: str | None = None
 
@@ -139,7 +139,7 @@ def validate_csv_content(content: bytes) -> tuple[str, str]:
     if decoded_sample is None or encoding is None:
         raise IngestionValidationError("INVALID_CSV_ENCODING", "Unable to decode CSV text encoding.")
 
-    # Step 3 & 4: Check DECODED text for disallowed control characters (never raw bytes)
+    # Reject control characters on decoded text rather than raw byte streams
     disallowed = sum(
         1 for ch in decoded_sample if (ord(ch) < 32 and ch not in ("\t", "\r", "\n")) or ord(ch) == 127
     )
@@ -148,7 +148,7 @@ def validate_csv_content(content: bytes) -> tuple[str, str]:
             "INVALID_CSV_CONTENT", "Decoded CSV contains disallowed binary/control characters."
         )
 
-    # Step 5: Sniff delimiter and validate row structure
+    # Sniff delimiter and verify column count consistency across leading rows
     lines = [ln for ln in decoded_sample.splitlines() if ln.strip()]
     if not lines:
         raise IngestionValidationError("EMPTY_CSV", "CSV contains no non-empty rows.")

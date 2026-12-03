@@ -190,7 +190,7 @@ def apply_financial_corrections(
     ev_by_path = {e.field_path: e for e in ev_rows}
     states = dict(rec.component_states_json or {})
 
-    # 1. Header updates
+    # Header-level projection updates (never mutating write-once extraction_evidence)
     for field, new_val in req.header_updates.items():
         if field not in EDITABLE_HEADER_FIELDS:
             continue
@@ -238,7 +238,7 @@ def apply_financial_corrections(
 
     rec.component_states_json = states
 
-    # 2. Line-item patches
+    # Nested line-item updates, additions, and deletions
     items_by_id = {li.id: li for li in rec.line_items}
     for patch in req.line_item_patches:
         action = patch.action.upper()
@@ -308,7 +308,7 @@ def apply_financial_corrections(
     db.flush()
     db.refresh(rec)
 
-    # 3. Re-run deterministic validator on updated projection (same modality group for duplicate check)
+    # Re-validate updated projection within the same modality group (PDF/image vs spreadsheet)
     from app.db.models import Document
 
     curr_doc = db.get(Document, rec.document_id)
