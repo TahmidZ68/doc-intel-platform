@@ -1,0 +1,35 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	request_body {
+		max_size 100MB
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# Basic authentication gate (generate hash via: docker run --rm caddy:2-alpine caddy hash-password --plaintext 'STRONG_PASSWORD')
+	basic_auth {
+		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	}
+
+	# Route FastAPI endpoints to backend service
+	@backend path /api/* /docs* /redoc* /openapi.json
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+
+	# Route all UI traffic to Next.js frontend
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

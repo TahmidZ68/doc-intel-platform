@@ -1,0 +1,48 @@
+# Production / Oracle VM overlay for TLS reverse proxy & loopback service isolation.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Required in .env: DOMAIN=<name>.duckdns.org, ACME_EMAIL=<you@example.com>,
+# BASIC_AUTH_USER=admin, BASIC_AUTH_HASH=<bcrypt-hash-from-caddy>
+
+services:
+  backend:
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
+
+  worker:
+    restart: unless-stopped
+
+  postgres:
+    restart: unless-stopped
+
+  redis:
+    restart: unless-stopped
+
+  frontend:
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-3000}:3000"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: docintel-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN=<name>.duckdns.org in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:-admin}
+      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:?Generate with caddy hash-password in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+      - frontend
+
+volumes:
+  caddy_data:
+  caddy_config:

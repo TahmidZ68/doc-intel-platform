@@ -97,4 +97,5 @@ python eval/run_retrieval_eval.py
 - [Final Completion Audit (Phase 0)](docs/FINAL_COMPLETION_AUDIT.md)
 - [AI Disclosure & Prompts](docs/AI_DISCLOSURE.md) · [Detailed Prompts](docs/AI_PROMPTS.md)
 - [Live Demo Checklist](docs/DEMO_CHECKLIST.md)
+- [Oracle Always Free Deployment Guide](docs/DEPLOYMENT_ORACLE.md)
 - [Final Submission Readiness Report](docs/FINAL_SUBMISSION_READINESS_REPORT.md)
