@@ -39,7 +39,12 @@
   - `/api/v1/search/ask` refuses unsupported questions cleanly with `status: "INSUFFICIENT_EVIDENCE"`.
 - **Database Integrity & Audit Tamper Evidence:**
   - PostgreSQL triggers guard `extraction_evidence`, `manual_corrections`, and `audit_logs` against `UPDATE`/`DELETE`.
-  - SHA-256 hash chaining in `audit_logs` is verifiable via `GET /api/v1/audit-logs/verify` (`verify_audit_hash_chain`).
+  - SHA-256 hash chaining in `audit_logs` is verifiable via `GET /api/v1/audit-logs/verify` (`verify_audit_hash_chain`), returning strict `valid`, `linear_chain_valid`, `cryptographic_hashes_valid`, `concurrent_forks`, `broken_entry_id`, and `reason`.
+  - **Audit-Chain Investigation (`concurrent_forks=3`):**
+    - Querying `docintel-postgres` confirmed all 3 forks (`2026-12-02 14:40:14`, `17:43:12`, `19:10:08` UTC, `97–132 ms` apart) are historical pre-lock concurrent Celery worker (`--concurrency=2`) `PROCESSED` entries that read the same `prev_entry_hash` before commit. Historical evidence in `audit_logs` was preserved untouched.
+    - `append_audit_log` now acquires a PostgreSQL transaction-scoped advisory lock (`pg_advisory_xact_lock(918273645)`) before reading `last.entry_hash`. Subsequent concurrent 4-file Celery processing + UI edits grew `audit_logs` from `130` to `148` entries with **zero new forks** (`concurrent_forks` remained strictly `3`).
+    - `verify_audit_hash_chain` was hardened so any non-linear fork returns `valid: False` and `linear_chain_valid: False` (never hiding forks behind `valid=True`) while keeping `cryptographic_hashes_valid: True` when every individual entry's SHA-256 matches its content.
+    - Verified in unit tests (`test_audit_chain_sequential_tamper_delete_reorder_fork_and_advisory_lock`) across sequential writes, tampered payload, deleted middle entry, branch fork, timestamp-inverted reordering, and PostgreSQL advisory lock issuance.
 
 ---
 

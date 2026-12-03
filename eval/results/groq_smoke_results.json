@@ -1,0 +1,154 @@
+{
+  "configured_provider": "groq",
+  "configured_model": "openai/gpt-oss-20b",
+  "total_prompt_tokens": 4941,
+  "total_completion_tokens": 7814,
+  "cases": [
+    {
+      "case": "digital_pdf",
+      "status": "OK",
+      "model": "llm:groq:openai/gpt-oss-20b",
+      "used_llm": true,
+      "prompt_tokens": 842,
+      "completion_tokens": 1407,
+      "elapsed_seconds": 9.077,
+      "invoice_number": "INV-DIG-001",
+      "supplier_name": "Vendor Digital 1 Corp",
+      "customer_name": "Client Alpha 1",
+      "currency": "USD",
+      "total": "110.0",
+      "missing_reasons": {
+        "invoice_discount_amount": "NOT_PRESENT_IN_SOURCE",
+        "shipping_amount": "NOT_PRESENT_IN_SOURCE",
+        "additional_fees": "NOT_PRESENT_IN_SOURCE",
+        "credit_or_adjustment": "NOT_PRESENT_IN_SOURCE"
+      }
+    },
+    {
+      "case": "scanned_image_ocr",
+      "status": "OK",
+      "model": "llm:groq:openai/gpt-oss-20b",
+      "used_llm": true,
+      "prompt_tokens": 821,
+      "completion_tokens": 1401,
+      "elapsed_seconds": 2.167,
+      "invoice_number": "INV-SCN-001",
+      "supplier_name": "Scan Supply 1 Ltd",
+      "customer_name": "Metro Retail",
+      "currency": "USD",
+      "total": "287.5",
+      "missing_reasons": {
+        "invoice_discount_amount": "NOT_PRESENT_IN_SOURCE",
+        "shipping_amount": "NOT_PRESENT_IN_SOURCE",
+        "additional_fees": "NOT_PRESENT_IN_SOURCE",
+        "credit_or_adjustment": "NOT_PRESENT_IN_SOURCE",
+        "net_subtotal": "NOT_PRESENT_IN_SOURCE"
+      }
+    },
+    {
+      "case": "bengali",
+      "status": "OK",
+      "model": "llm:groq:openai/gpt-oss-20b",
+      "used_llm": true,
+      "prompt_tokens": 818,
+      "completion_tokens": 1389,
+      "elapsed_seconds": 2.087,
+      "invoice_number": "BN-2026-01",
+      "supplier_name": "পদ্মা এন্টারপ্রাইজ",
+      "customer_name": null,
+      "currency": "BDT",
+      "total": "১২৫০.০০",
+      "missing_reasons": {
+        "customer_name": "NOT_PRESENT_IN_SOURCE",
+        "displayed_subtotal": "NOT_PRESENT_IN_SOURCE",
+        "net_subtotal": "NOT_PRESENT_IN_SOURCE",
+        "invoice_discount_amount": "NOT_PRESENT_IN_SOURCE",
+        "shipping_amount": "NOT_PRESENT_IN_SOURCE",
+        "additional_fees": "NOT_PRESENT_IN_SOURCE",
+        "credit_or_adjustment": "NOT_PRESENT_IN_SOURCE",
+        "tax_amount": "NOT_PRESENT_IN_SOURCE"
+      }
+    },
+    {
+      "case": "arabic",
+      "status": "OK",
+      "model": "llm:groq:openai/gpt-oss-20b",
+      "used_llm": true,
+      "prompt_tokens": 815,
+      "completion_tokens": 1370,
+      "elapsed_seconds": 2.135,
+      "invoice_number": "AR-2026-01",
+      "supplier_name": "شركة النور",
+      "customer_name": null,
+      "currency": "SAR",
+      "total": "٥٠٠.٠٠",
+      "missing_reasons": {
+        "customer_name": "NOT_PRESENT_IN_SOURCE",
+        "displayed_subtotal": "NOT_PRESENT_IN_SOURCE",
+        "net_subtotal": "NOT_PRESENT_IN_SOURCE",
+        "invoice_discount_amount": "NOT_PRESENT_IN_SOURCE",
+        "shipping_amount": "NOT_PRESENT_IN_SOURCE",
+        "additional_fees": "NOT_PRESENT_IN_SOURCE",
+        "credit_or_adjustment": "NOT_PRESENT_IN_SOURCE",
+        "tax_amount": "NOT_PRESENT_IN_SOURCE",
+        "line_items": "NOT_APPLICABLE_FOR_DOC_TYPE"
+      }
+    },
+    {
+      "case": "chinese",
+      "status": "OK",
+      "model": "llm:groq:openai/gpt-oss-20b",
+      "used_llm": true,
+      "prompt_tokens": 828,
+      "completion_tokens": 1041,
+      "elapsed_seconds": 1.67,
+      "invoice_number": "ZH-2026-01",
+      "supplier_name": "华兴科技有限公司",
+      "customer_name": null,
+      "currency": "CNY",
+      "total": "1130.0",
+      "missing_reasons": {
+        "invoice_discount_amount": "NOT_PRESENT_IN_SOURCE",
+        "shipping_amount": "NOT_PRESENT_IN_SOURCE",
+        "additional_fees": "NOT_PRESENT_IN_SOURCE",
+        "credit_or_adjustment": "NOT_PRESENT_IN_SOURCE",
+        "net_subtotal": "NOT_PRESENT_IN_SOURCE",
+        "customer_name": "NOT_PRESENT_IN_SOURCE"
+      }
+    },
+    {
+      "case": "missing_customer_field",
+      "status": "OK",
+      "model": "llm:groq:openai/gpt-oss-20b",
+      "used_llm": true,
+      "prompt_tokens": 817,
+      "completion_tokens": 1206,
+      "elapsed_seconds": 11.024,
+      "invoice_number": "INV-NO-CUST-77",
+      "supplier_name": "Nordic Cloud Services AB",
+      "customer_name": null,
+      "currency": "EUR",
+      "total": "240.0",
+      "missing_reasons": {
+        "customer_name": "NOT_PRESENT_IN_SOURCE",
+        "invoice_discount_amount": "NOT_PRESENT_IN_SOURCE",
+        "shipping_amount": "NOT_PRESENT_IN_SOURCE",
+        "additional_fees": "NOT_PRESENT_IN_SOURCE",
+        "credit_or_adjustment": "NOT_PRESENT_IN_SOURCE"
+      }
+    },
+    {
+      "case": "unavailable_llm_endpoint",
+      "status": "FAILED_SAFELY_RAISED",
+      "elapsed_seconds": 14.767,
+      "error_type": "APITimeoutError",
+      "error_message": "Request timed out."
+    },
+    {
+      "case": "malformed_llm_json",
+      "status": "FAILED_SAFELY_RAISED",
+      "error_type": "JSONDecodeError",
+      "error_message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+    }
+  ]
+}

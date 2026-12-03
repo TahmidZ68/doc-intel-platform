@@ -63,36 +63,66 @@ def append_audit_log(
 
 
 def verify_audit_hash_chain(db: Session) -> dict[str, Any]:
-    """Verify SHA-256 tamper-evident linkage across all audit_logs (supports DAG branches if pre-lock concurrency forked)."""
+    """Verify strict linear SHA-256 chain integrity across audit_logs.
+
+    - Any orphan/broken prev_entry_hash, SHA-256 mismatch, timestamp inversion, or branch fork
+      sets valid=False and linear_chain_valid=False (never claiming valid=True on forked chains).
+    - Cryptographic per-entry hash validity is reported separately via cryptographic_hashes_valid
+      so historical pre-lock concurrent forks can be distinguished from content tampering without
+      erasing historical rows.
+    """
     rows = db.execute(select(AuditLog).order_by(AuditLog.created_at.asc(), AuditLog.id.asc())).scalars().all()
     if not rows:
-        return {"valid": True, "checked_entries": 0, "concurrent_forks": 0, "broken_entry_id": None, "reason": None}
+        return {
+            "valid": True,
+            "linear_chain_valid": True,
+            "cryptographic_hashes_valid": True,
+            "checked_entries": 0,
+            "concurrent_forks": 0,
+            "broken_entry_id": None,
+            "reason": None,
+        }
+
+    def _norm_ts(dt):
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
 
     by_prev: dict[str, list[AuditLog]] = {}
     for r in rows:
         by_prev.setdefault(r.prev_entry_hash or "", []).append(r)
 
-    # BFS from GENESIS so linear chains and any historical concurrent branches are all validated
-    queue: list[AuditLog] = list(by_prev.get("GENESIS", []))
+    genesis_nodes = by_prev.get("GENESIS", [])
+    queue: list[tuple[AuditLog, AuditLog | None]] = [(g, None) for g in genesis_nodes]
     visited_ids: set[str] = set()
     ordered: list[AuditLog] = []
-    fork_count = max(0, len(queue) - 1)
+    fork_count = max(0, len(genesis_nodes) - 1)
+    first_fork_id: str | None = genesis_nodes[1].id if len(genesis_nodes) > 1 else None
+    order_violation_id: str | None = None
+
     while queue:
-        entry = queue.pop(0)
+        entry, parent = queue.pop(0)
         if entry.id in visited_ids:
             continue
+        if parent is not None and _norm_ts(entry.created_at) < _norm_ts(parent.created_at):
+            if order_violation_id is None:
+                order_violation_id = entry.id
         visited_ids.add(entry.id)
         ordered.append(entry)
         children = by_prev.get(entry.entry_hash, [])
         if len(children) > 1:
             fork_count += len(children) - 1
-        queue.extend(children)
+            if first_fork_id is None:
+                first_fork_id = children[1].id
+        for ch in children:
+            queue.append((ch, entry))
 
-    if len(ordered) != len(rows):
+    linkage_ok = len(ordered) == len(rows)
+    if not linkage_ok:
         unlinked = [r for r in rows if r.id not in visited_ids]
         first_bad = unlinked[0]
         return {
             "valid": False,
+            "linear_chain_valid": False,
+            "cryptographic_hashes_valid": False,
             "checked_entries": len(ordered),
             "concurrent_forks": fork_count,
             "broken_entry_id": first_bad.id,
@@ -100,11 +130,7 @@ def verify_audit_hash_chain(db: Session) -> dict[str, Any]:
         }
 
     for idx, entry in enumerate(ordered):
-        ts_val = (
-            entry.created_at.replace(tzinfo=timezone.utc)
-            if entry.created_at.tzinfo is None
-            else entry.created_at
-        )
+        ts_val = _norm_ts(entry.created_at)
         payload_str = json.dumps(
             {
                 "prev": entry.prev_entry_hash,
@@ -124,16 +150,45 @@ def verify_audit_hash_chain(db: Session) -> dict[str, Any]:
         if recomputed != entry.entry_hash:
             return {
                 "valid": False,
+                "linear_chain_valid": False,
+                "cryptographic_hashes_valid": False,
                 "checked_entries": idx,
                 "concurrent_forks": fork_count,
                 "broken_entry_id": entry.id,
                 "reason": "entry_hash content mismatch",
             }
 
+    if order_violation_id is not None:
+        return {
+            "valid": False,
+            "linear_chain_valid": False,
+            "cryptographic_hashes_valid": True,
+            "checked_entries": len(ordered),
+            "concurrent_forks": fork_count,
+            "broken_entry_id": order_violation_id,
+            "reason": "Timestamp inversion / reordered audit entries detected",
+        }
+
+    if fork_count > 0:
+        return {
+            "valid": False,
+            "linear_chain_valid": False,
+            "cryptographic_hashes_valid": True,
+            "checked_entries": len(ordered),
+            "concurrent_forks": fork_count,
+            "broken_entry_id": first_fork_id,
+            "reason": (
+                f"Non-linear hash chain: {fork_count} concurrent prev_entry_hash fork(s) detected; "
+                f"cryptographic hashes of all {len(ordered)} entries intact"
+            ),
+        }
+
     return {
         "valid": True,
+        "linear_chain_valid": True,
+        "cryptographic_hashes_valid": True,
         "checked_entries": len(ordered),
-        "concurrent_forks": fork_count,
+        "concurrent_forks": 0,
         "broken_entry_id": None,
         "reason": None,
     }

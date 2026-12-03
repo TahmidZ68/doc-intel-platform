@@ -1,38 +1,46 @@
 # Final Submission Readiness Report
 
 **Project:** Multilingual AI Document Intelligence & Reconciliation Platform  
-**Repository State:** Clean local `master` commit after Phase 0–12 hardening (not pushed or deployed externally).
+**Repository Baseline:** Master commit `4e0a6b4` + Final Release Gate verification updates  
+**External Push / Deploy Status:** Local only (not pushed to GitHub or deployed externally).
 
 ---
 
-## 1. Per-Requirement Verification Matrix
+## 1. Evidence-Backed Verification Matrix
 
-| Area | Status | Evidence / Notes |
-|---|---|---|
-| Baseline Audit & Task Breakdown | **DONE** | `docs/FINAL_COMPLETION_AUDIT.md` |
-| Multi-format Ingestion (`PDF`, `JPG/PNG`, `TIFF`, `XLSX`, `XLS`, `CSV`) & Zip-Bomb / Magic-Byte / Path-Traversal Guards | **DONE** | `app/universal/ingestion.py`, `backend/tests/test_ingestion_csv_security.py` |
-| Real BIFF8 `.xls`, Merged/Hidden/Empty `.xlsx`, Row-Cap & Encrypted/Corrupt PDF Handling | **DONE** | `app/universal/spreadsheet.py`, `app/universal/pdf_extractor.py`, `backend/tests/test_pdf_ocr_spreadsheet.py` |
-| Multilingual OCR & Primary/Secondary Script Separation (`en`, `bn`, `ar`, `zh`) | **DONE** | `app/universal/ocr_engine.py`, `app/universal/language.py`, Docker `/api/v1/health/capabilities` verified |
-| Groq Structured JSON (`openai/gpt-oss-20b`), Deterministic Fallback, Empty/Malformed/429 Guards & Prompt-Injection Isolation | **DONE** | `app/universal/extractor.py`, `eval/results/groq_live_eval.json`, `backend/tests/test_llm_and_recovery.py` |
-| Financial Arithmetic (`EXCLUSIVE`/`INCLUSIVE`/`MIXED`, Zero-Confirmed, Credit Notes, Partial/Currency Reconciliation) | **DONE** | `app/financial/validator.py`, `app/financial/reconciliation.py`, `test_financial_validation.py`, `test_reconciliation.py` |
-| Write-Once Evidence, Manual Corrections, Versioned Reprocessing, Rollback & PostgreSQL Advisory-Locked Hash Chain | **DONE** | `app/platform/audit.py`, `GET /api/v1/audit-logs/verify` (`130/130` live entries verified), `test_versioning_audit_corrections.py` |
-| Hybrid Search + Financial Metadata Filters (`invoice_number`, `date_from/to`, `min/max_amount`) + Grounded RAG Q&A | **DONE** | `app/platform/search.py`, `app/api/routes/search.py`, `eval/run_retrieval_eval.py` (`Recall@5=1.0`, `Precision@5=1.0`, `MRR=1.0` under hash embeddings) |
-| Frontend UX Hardening (Error Banners, Loading/Empty States, Editable Line Items, Responsive Mobile Drawer, Build) | **DONE** | `frontend/src/**`, `npm run build` cleanly passed (`9/9` routes), live HTTP `200` on all routes |
-| Security Audit & Header/Handler Hardening | **DONE** | `app/main.py` (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, safe 500 handler), zero tracked secrets, `docs/SECURITY_AUDIT.md` |
-| Full Automated Regression Suite (`pytest`) & Live Docker Stack Smoke Check | **DONE** | `34 / 34` pytest passed in `19.98s`; 5 Docker containers running on `5434/6382/8002/3002` |
-| Documentation & Submission Hygiene | **DONE** | `README.md`, `ARCHITECTURE.md`, `DATABASE_SCHEMA.md`, `EVALUATION_REPORT.md`, `SECURITY_AUDIT.md`, `AI_DISCLOSURE.md`, `DEMO_CHECKLIST.md`, `.env.example` |
+| Dimension | Implemented | Tested (`pytest`) | Runtime Verified (Docker / UI) | Empirically Benchmarked | Notes & Known Limits |
+|---|:---:|:---:|:---:|:---:|---|
+| Multi-format ingestion (`PDF`, `JPG/PNG`, `TIFF`, `XLSX`, BIFF8 `XLS`, `CSV`) & safety guards | Yes | Yes | Yes | Yes | Encrypted PDF fails cleanly (`ENCRYPTED_PDF_UNSUPPORTED`); spoofed/traversal/zip-bomb/row-limit rejected |
+| Multilingual OCR (`en`, `bn`, `ar`, `zh`), script split & raw/normalized separation | Yes | Yes | Yes | Yes | Tested across mixed digital/scanned & multi-page scanned PDFs; Arabic/Bengali/Chinese verified in Docker OCR |
+| Groq structured extraction (`openai/gpt-oss-20b`), fallback & prompt-injection guard | Yes | Yes | Yes | Yes | Targeted 7-case Groq smoke (`4,941p / 7,814c` tokens) + `22`-sample eval passed; malformed/unavail fail safely |
+| Financial validation (`EXCLUSIVE`/`INCLUSIVE`/`MIXED`, zero vs. missing, credit notes, line math) | Yes | Yes | Yes | Yes | Line-item arithmetic mismatch, currency quantum tolerances (`JPY`/`USD`), credit notes tested |
+| Reconciliation (`PDF_TO_PDF`, `PDF_TO_EXCEL`), duplicate & version tracking | Yes | Yes | Yes | Yes | `PDF_TO_PDF` discrepancy & `PDF_TO_EXCEL` exact match verified in `pytest` and live UI |
+| Audit trail immutability (`pg_advisory_xact_lock` + triggers + strict verifier) | Yes | Yes | Yes | — | Local Docker DB retains `3` historical pre-lock forks (`valid=False, cryptographic_hashes_valid=True`); post-lock `130 → 148` writes created `0` new forks |
+| Hybrid search + financial filters (`invoice_number`, dates, amounts) & grounded `/ask` | Yes | Yes | Yes | Yes | Benchmark `Recall@5=1.0`, `Precision@5=1.0`, `MRR=1.0` uses **hash projection**, not neural embeddings |
+| Next.js 15 App Router UI workflow | Yes | Build (`9/9`) | Yes | — | Live browser verified upload -> review header + line-item edit -> reconcile -> search; `/monitoring` table omits filenames |
+| Dense neural embeddings, auth/rate-limiting, real customer dataset | No / Opt. | — | — | **Not Yet Validated** | Requires `EMBEDDING_API_KEY`, auth/gateway layer (`SECURITY_AUDIT.md`), and production data eval |
 
 ---
 
-## 2. Explicit Pre-Public-Push Owner Actions
+## 2. Commands & Latest Measured Checks
 
-1. **Rotate Groq API Key:** Revoke/rotate the local development Groq key stored inside the untracked `.env` file via the Groq Console before public repository publication or cloud deployment (never committed to Git).
-2. **Optional Dense Neural Embeddings:** Because Groq free tier does not host `/embeddings`, configure `EMBEDDING_API_KEY` (OpenAI/Gemini) if semantic paraphrase retrieval beyond SHA-256 token-hash projection is required in production.
-3. **Gateway Auth / Rate Limiting:** Add an auth & rate-limiting layer in front of FastAPI before multi-tenant internet deployment (see `docs/SECURITY_AUDIT.md`).
+- `pytest -v backend/tests` → **`38 / 38` passed** (`43.74s`, SQLite isolated DB)
+- `eval/run_groq_smoke.py` → **`6/6` live Groq extraction cases `OK`** (`openai/gpt-oss-20b`, `4,941` prompt / `7,814` completion tokens) + **`2/2` negative failure cases** (`APITimeoutError`, `JSONDecodeError`) safely raised
+- `eval/run_retrieval_eval.py` → **`Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0`, `negative_filter_exact_empty_rate = 1.0`** (`8` docs, `10` queries, `deterministic_sha256_hash_projection_1536d`)
+- `npm run build` (`frontend/`) → **`9 / 9` routes compiled cleanly**
+- `docker compose exec -T backend alembic current` → **`0001_initial_schema (head)`** across `5` healthy/running containers (`5434`, `6382`, `8002`, `3002`)
+- **Secret & Git Hygiene:** `git grep` on staged/tracked files found **zero API keys/secrets**; `.env` remains gitignored; tracked binaries are limited solely to `eval/arabic_debug/pillow_unshaped_ar.png` and `eval/arabic_debug/shaped_rtl_ar.png`.
 
 ---
 
-## 3. Overall Verdict
+## 3. Required Pre-Public-Push Owner Actions
 
-**READY FOR GITHUB SUBMISSION & LOCAL/STAGING DEMONSTRATION.**  
-All core requirements across Universal Ingestion, Multilingual OCR, Structured Financial Extraction, Validation, Reconciliation, Auditability, Search/RAG, Frontend UI, Security Hygiene, and Documentation are verified working with zero failing automated tests (`34/34` `pytest`, `9/9` `next build`, and live 5-container Docker Compose verification).
+1. **Rotate Groq API key** stored inside your local `.env` in the Groq Console before public release.
+2. Add gateway authentication and rate limiting before multi-tenant internet exposure (`docs/SECURITY_AUDIT.md`).
+3. Supply `EMBEDDING_API_KEY` if semantic paraphrase vector search beyond deterministic token-hash projection is required.
+
+---
+
+## 4. Final Verdict
+
+**READY FOR GITHUB SUBMISSION & LOCAL/STAGING DEMONSTRATION** (with disclosed prototype boundaries above cleanly documented).

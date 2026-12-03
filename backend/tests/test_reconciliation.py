@@ -136,3 +136,44 @@ def test_reconciliation_unmatched_and_currency_mismatch_and_partial_lines():
     diff_fields = {d["field"] for d in disc["field_diffs_json"]}
     assert "currency" in diff_fields
     assert "line_items.count" in diff_fields
+
+
+def test_pdf_to_pdf_reconciliation_via_api(test_env):
+    import io
+    from reportlab.pdfgen import canvas
+
+    def _pdf(inv_no: str, subtotal: str, tax: str, total: str) -> bytes:
+        buf = io.BytesIO()
+        c = canvas.Canvas(buf)
+        c.drawString(72, 760, "Gamma Logistics Ltd")
+        c.drawString(72, 740, f"Invoice Number: {inv_no}")
+        c.drawString(72, 720, "Invoice Date: 2026-04-10")
+        c.drawString(72, 700, "Currency: USD")
+        c.drawString(72, 660, f"Subtotal: {subtotal}")
+        c.drawString(72, 640, f"Tax: {tax}")
+        c.drawString(72, 620, f"Total: {total}")
+        c.showPage()
+        c.save()
+        return buf.getvalue()
+
+    client, _, _ = test_env
+    up = client.post(
+        "/api/v1/documents/upload",
+        files=[
+            ("files", ("src.pdf", _pdf("INV-P2P-1", "500.00", "50.00", "550.00"), "application/pdf")),
+            ("files", ("tgt.pdf", _pdf("INV-P2P-1", "510.00", "40.00", "550.00"), "application/pdf")),
+        ],
+    )
+    assert up.status_code == 202
+    src_id = up.json()["uploaded"][0]["document_id"]
+    tgt_id = up.json()["uploaded"][1]["document_id"]
+
+    rec = client.post(
+        "/api/v1/reconcile",
+        json={"mode": "PDF_TO_PDF", "source_document_ids": [src_id], "target_document_ids": [tgt_id]},
+    )
+    assert rec.status_code == 200
+    body = rec.json()
+    assert body["mode"] == "PDF_TO_PDF"
+    assert body["summary"]["discrepancies"] == 1
+    assert any(f["match_status"] == "DISCREPANCY" for f in body["findings"])

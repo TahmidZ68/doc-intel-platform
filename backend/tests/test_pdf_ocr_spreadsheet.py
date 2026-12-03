@@ -251,3 +251,64 @@ def test_encrypted_pdf_rejected_cleanly(test_env, tmp_path: Path):
     bad_detail = client.get(f"/api/v1/documents/{bad_id}").json()
     assert bad_detail["document"]["status"] == "FAILED"
     assert bad_detail["document"]["error_code"] in {"CORRUPT_PDF", "EMPTY_PDF"}
+
+
+def test_multipage_scanned_pdf_and_multiline_pdf_extraction(test_env, tmp_path: Path):
+    client, _, _ = test_env
+
+    # Build a 2-page pure scanned (image-only) PDF with 2 pipe-delimited line items on page 2
+    p1_img = Image.new("RGB", (900, 360), color="white")
+    ImageDraw.Draw(p1_img).text(
+        (40, 40),
+        "Acme Robotics Ltd\nInvoice Number: INV-SCAN-MULTI-1\nInvoice Date: 2026-04-20\nCurrency: USD",
+        fill="black",
+    )
+    p2_img = Image.new("RGB", (900, 360), color="white")
+    ImageDraw.Draw(p2_img).text(
+        (40, 40),
+        "Servo Arm | 2 | 150.00 | 300.00\nSensor Kit | 1 | 100.00 | 100.00\nSubtotal: 400.00\nTax: 40.00\nTotal: 440.00",
+        fill="black",
+    )
+    p1_path = tmp_path / "p1.png"
+    p2_path = tmp_path / "p2.png"
+    p1_img.save(p1_path)
+    p2_img.save(p2_path)
+
+    scan_pdf_path = tmp_path / "multipage_scan.pdf"
+    c = canvas.Canvas(str(scan_pdf_path))
+    c.drawImage(str(p1_path), 40, 400, width=500, height=200)
+    c.showPage()
+    c.drawImage(str(p2_path), 40, 400, width=500, height=200)
+    c.showPage()
+    c.save()
+
+    pages = list(stream_pdf_pages(scan_pdf_path))
+    assert len(pages) == 2
+    assert all(p.extraction_route in {"OCR_RAPIDOCR", "OCR_TESSERACT", "PREPROCESS_OCR"} for p in pages)
+    assert all(p.status == "COMPLETED" for p in pages)
+
+    # Also verify digital PDF multi-line item extraction + validation end-to-end
+    dig_buf = io.BytesIO()
+    dc = canvas.Canvas(dig_buf)
+    dc.drawString(72, 760, "Horizon Hardware Inc")
+    dc.drawString(72, 740, "Invoice Number: INV-MULTI-LINE-2")
+    dc.drawString(72, 720, "Invoice Date: 2026-04-21")
+    dc.drawString(72, 700, "Currency: USD")
+    dc.drawString(72, 660, "Compute Node | 2 | 150.00 | 300.00")
+    dc.drawString(72, 640, "Switch Fabric | 1 | 100.00 | 100.00")
+    dc.drawString(72, 600, "Subtotal: 400.00")
+    dc.drawString(72, 580, "Tax: 40.00")
+    dc.drawString(72, 560, "Total: 440.00")
+    dc.showPage()
+    dc.save()
+
+    up = client.post(
+        "/api/v1/documents/upload",
+        files=[("files", ("multiline.pdf", dig_buf.getvalue(), "application/pdf"))],
+    )
+    assert up.status_code == 202
+    doc_id = up.json()["uploaded"][0]["document_id"]
+    fin_id = client.get(f"/api/v1/documents/{doc_id}").json()["financial_records"][0]["id"]
+    fin_detail = client.get(f"/api/v1/financial-records/{fin_id}").json()
+    assert len(fin_detail["line_items"]) == 2
+    assert fin_detail["record"]["needs_review"] is False

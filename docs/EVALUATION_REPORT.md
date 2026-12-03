@@ -14,7 +14,7 @@
    - All evaluation files are generated fixtures rather than real production vendor documents; exact `n` denominators are reported for every metric.
    - `confidence_heuristic_v1` remains an uncalibrated provisional triage heuristic.
 3. **SQLite Unit Tests vs. PostgreSQL Live Integration:**
-   - The `34` automated `pytest` tests run against an isolated **SQLite** test DB (`run_tasks_eager=true`), while live integration checks (`eval/verify_live_stack.py`) ran against real **PostgreSQL 16 + `pgvector` + Redis + Celery + Next.js** inside Docker Compose.
+   - The `38` automated `pytest` tests run against an isolated **SQLite** test DB (`run_tasks_eager=true`), while live integration checks (`eval/verify_live_stack.py` and the Release Gate workflow verification) ran against real **PostgreSQL 16 + `pgvector` + Redis + Celery + Next.js** inside Docker Compose.
 4. **Memory Measurement Distinction:**
    - `tracemalloc` numbers reflect **Python heap allocations only** (excluding native C/ONNX/PyMuPDF buffers).
    - `docker stats --no-stream` numbers reflect **observed container RSS snapshots at measurement time**, not continuous peak RSS across the entire workload.
@@ -120,7 +120,7 @@ Executed against all 5 Linux containers (`pgvector/pgvector:pg16`, `redis:7-alpi
 
 ## Part C — Automated Test Suite & Retrieval Benchmark Summary
 
-- **`pytest -v backend/tests`:** **34 / 34 passed** (`19.98s`, SQLite test DB; includes real BIFF8 `.xls` upload & mapping, hidden/merged/empty/row-capped `.xlsx`, encrypted/corrupt PDF rejection, path-traversal filename sanitization, mocked Groq `json_object` fallback + empty/malformed/429 retry handling, prompt-injection delimiter test, zero-confirmed/credit-note validation, partial reconciliation & currency mismatch, mid-pipeline DB rollback recovery, and `verify_audit_hash_chain` tamper detection).
+- **`pytest -v backend/tests`:** **38 / 38 passed** (`43.74s`, SQLite test DB; includes real BIFF8 `.xls` upload & mapping, hidden/merged/empty/row-capped `.xlsx`, encrypted/corrupt PDF rejection, path-traversal filename sanitization, multi-page scanned PDF & multi-line-item PDF extraction, line-item arithmetic mismatch validation, `PDF_TO_PDF` API reconciliation, mocked Groq `json_object` fallback + empty/malformed/429 retry handling, prompt-injection delimiter test, zero-confirmed/credit-note validation, mid-pipeline DB rollback recovery, and strict audit-chain tests covering sequential writes, tampering, deletion, branch fork, timestamp reordering, and PostgreSQL advisory lock verification).
 - **`next build`:** Compiled and typechecked cleanly (`9/9` routes).
 - **Labeled Hybrid Retrieval Benchmark (`eval/run_retrieval_eval.py` -> `eval/results/retrieval_eval.json`):**
   - **Corpus:** `8` synthetic multilingual financial documents (`en`, `bn`, `ar`, `zh`, invoice, purchase order, receipt, `.xlsx` ledger) with `10` labeled queries (including negative filter queries).
@@ -131,9 +131,23 @@ Executed against all 5 Linux containers (`pgvector/pgvector:pg16`, `redis:7-alpi
 
 ## Part D — Live Groq LLM Evaluation (`llm:groq:openai/gpt-oss-20b`)
 
-Executed with real API calls against Groq (`openai/gpt-oss-20b`) using `eval/run_groq_eval.py` (`eval/results/groq_live_eval.json`) and live Docker Compose (`eval/results/live_groq_stack_results.json`).
+Executed with real API calls against Groq (`openai/gpt-oss-20b`) using `eval/run_groq_eval.py` (`eval/results/groq_live_eval.json`), `eval/run_groq_smoke.py` (`eval/results/groq_smoke_results.json`), and live Docker Compose (`eval/results/live_groq_stack_results.json`).
 
-### 1. Labeled Dataset Extraction (`eval/results/groq_live_eval.json`, `n = 22` extraction samples)
+### 1. Targeted Release-Gate Groq Smoke Test (`eval/results/groq_smoke_results.json`)
+- **Total Measured Token Usage (6 live calls):** `4,941` prompt + `7,814` completion (`12,755` total tokens; `llm:groq:openai/gpt-oss-20b`).
+
+| Case | Outcome | Time (`s`) | Tokens (`p / c`) | Observed Extraction / Failure Behavior |
+|---|---|---:|---:|---|
+| Digital PDF (`digital_inv_01.pdf`) | `OK` | `9.077` | `842 / 1407` | `INV-DIG-001`, `Vendor Digital 1 Corp`, `Client Alpha 1`, `110.0 USD` |
+| Scanned Image OCR (`scan_inv_01.png`) | `OK` | `2.167` | `821 / 1401` | `INV-SCN-001`, `Scan Supply 1 Ltd`, `Metro Retail`, `287.5 USD` |
+| Bengali (`multilingual_bn.txt`) | `OK` | `2.087` | `818 / 1389` | `BN-2026-01`, `পদ্মা এন্টারপ্রাইজ`, `১২৫০.০০ BDT` |
+| Arabic (`multilingual_ar.txt`) | `OK` | `2.135` | `815 / 1370` | `AR-2026-01`, `شركة النور`, `٥٠٠.٠٠ SAR` |
+| Chinese (`multilingual_zh.txt`) | `OK` | `1.670` | `828 / 1041` | `ZH-2026-01`, `华兴科技有限公司`, `1130.0 CNY` |
+| Missing Customer Field | `OK` | `11.024` | `817 / 1206` | `INV-NO-CUST-77`, `customer_name: null`, `missing_reasons.customer_name = NOT_PRESENT_IN_SOURCE` |
+| Unavailable LLM Endpoint (`127.0.0.1:1`) | `FAILED_SAFELY_RAISED` | `14.767` | — | `APITimeoutError` raised cleanly without fabricating fallback values |
+| Malformed LLM JSON (`{not_valid_json`) | `FAILED_SAFELY_RAISED` | — | — | `JSONDecodeError` raised cleanly without silent coercion |
+
+### 2. Labeled Dataset Extraction (`eval/results/groq_live_eval.json`, `n = 22` extraction samples)
 - **Measured Token Usage:** `18,262` prompt tokens + `30,434` completion tokens (`48,696` total tokens; `$0.00` on Groq free tier).
 - **Digital PDF (`n = 10`):** **`1.000`** (`10/10`) exact invoice match across all 8 fields (`avg_time = 14.7049 s/doc` including free-tier rate-limit pacing).
 - **Scanned / OCR (`n = 8`, RapidOCR + Groq):** **`0.625`** (`5/8`) exact invoice match (`1.000` on `invoice_number`, `invoice_date`, `currency`, `displayed_subtotal`, `tax_amount`, `total`; `0.875` `supplier_name`; `0.625` `customer_name` — confirming the 3 scanned misses originate from rotated image OCR artifacts rather than LLM parsing).
@@ -143,17 +157,19 @@ Executed with real API calls against Groq (`openai/gpt-oss-20b`) using `eval/run
   - `ar`: `AR-2026-01`, `شركة النور`, `500.00 SAR` (`815p / 1,744c` tokens)
   - `zh`: `ZH-2026-01`, `华兴科技有限公司`, `1130.00 CNY` (`828p / 1,197c` tokens)
 
-### 2. Live Docker Stack with Groq (`eval/results/live_groq_stack_results.json`)
+### 3. Live Docker Stack with Groq (`eval/results/live_groq_stack_results.json`)
 - **PDF & Image Celery Jobs:** `live_pdf_1.pdf` (`837p / 1,273c`), `live_pdf_2.pdf` (`837p / 1,405c`), `live_scan.png` (`815p / 1,006c`) completed via Groq `openai/gpt-oss-20b`.
 - **Spreadsheet Bypass Verified:** `live_ledger.xlsx` (`519 ms`) and `live_utf16.csv` (`164 ms`) consumed **`0` LLM tokens**.
 - **Multilingual Live Docker OCR + Groq (`en`, `bn`, `ar`, `zh`):** All 4 rendered PNGs routed to OCR (`rapidocr` / `tesseract:ben+eng` / `tesseract:ara+eng`), classified into correct primary script/language, and extracted exact invoice numbers, totals, and currencies via `llm:groq:openai/gpt-oss-20b`.
 
 ---
 
-## Part E — Archived Verification Artifacts
-- `eval/results/pytest_results.txt` — **`34 / 34` passed in `19.98s`**
-- `eval/results/retrieval_eval.json` — Labeled retrieval & metadata filter benchmark (`Recall@5`, `Precision@5`, `MRR`)
-- `eval/results/offline_eval_results.json` — Offline deterministic evaluation & 1,000p/20p benchmarks
-- `eval/results/groq_live_eval.json` — Live Groq `openai/gpt-oss-20b` extraction evaluation
-- `eval/results/live_groq_stack_results.json` — Complete live Docker Compose + Groq + Postgres triggers verification JSON
-- `eval/results/docker_stats_snapshot.txt` — Observed container RSS snapshot
+## Part E — Archived Verification Artifacts & Evidence Boundary
+- `eval/results/pytest_results.txt` — **`38 / 38` passed in `43.74s`** *(Tested — SQLite unit/API suite)*
+- `eval/results/groq_smoke_results.json` — Targeted 7-case Groq release-gate smoke *(Runtime Verified)*
+- `eval/results/retrieval_eval.json` — Labeled retrieval benchmark under hash embeddings *(Empirically Benchmarked)*
+- `eval/results/offline_eval_results.json` — Offline deterministic evaluation & 1,000p/20p benchmarks *(Empirically Benchmarked)*
+- `eval/results/groq_live_eval.json` — Live Groq `openai/gpt-oss-20b` 22-sample extraction benchmark *(Empirically Benchmarked)*
+- `eval/results/live_groq_stack_results.json` — Complete live Docker Compose + Groq + Postgres triggers verification JSON *(Runtime Verified)*
+- `eval/results/docker_stats_snapshot.txt` — Observed container RSS snapshot *(Runtime Verified)*
+- **Not Yet Validated:** Dense neural `/embeddings` API retrieval, real external vendor datasets, and multi-tenant production auth/rate-limiting.

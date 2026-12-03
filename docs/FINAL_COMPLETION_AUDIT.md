@@ -1,64 +1,26 @@
-# Phase 0 — Final Completion Audit (Baseline Inspection)
+# Final Completion Audit & Release Gate Summary
 
 **Repository:** `doc-intel-platform`  
-**Audit Commit:** `e9a9473` (`feat: Multilingual AI Document Intelligence & Reconciliation Platform`)  
-**Branch:** `master` (clean working tree at audit start)  
-**Scope:** Baseline inspection prior to Phase 1–12 final hardening, test expansion, security audit, and release readiness review.
+**Audit Progression:** Baseline `e9a9473` → Hardening commit `4e0a6b4` → Final Release Gate Verification  
+**Scope:** End-to-end verification across document engine, financial domain, audit immutability, retrieval, live Groq extraction, browser UI + Docker workflow, and honest status classification.
 
 ---
 
-## 1. Architecture & Repository Structure Summary
+## 1. Release Gate Classification Matrix
 
-- **Backend (`backend/app/`):** FastAPI application with modular separation between:
-  - **Universal Document Engine (`app/universal/`):** Safe ingestion (`ingestion.py`), streaming PyMuPDF/OCR extractor (`pdf_extractor.py`), multilingual OCR router (`ocr_engine.py`, RapidOCR + Tesseract), script/language classifier (`language.py`), spreadsheet parser (`spreadsheet.py`), and background processing pipeline (`pipeline.py`).
-  - **Financial & Reconciliation Domain (`app/financial/`):** Hybrid structured invoice extractor (`extractor.py`, Groq OpenAI-compatible JSON mode + regex/deterministic fallback), decimal-safe validator (`validator.py`), and invoice/spreadsheet comparison engine (`reconciler.py`).
-  - **Platform Services (`app/platform/`):** Hash-chained audit writer (`audit.py`), hybrid search & evidence-grounded RAG (`search.py`), Celery task worker (`tasks.py`), and versioning (`versioning.py`).
-  - **Persistence (`app/db/`):** SQLAlchemy ORM models (`models.py`), PostgreSQL 16 + pgvector schema, Alembic migrations (`migrations/`), and PostgreSQL immutability trigger guards on `extraction_evidence`, `manual_corrections`, and `audit_logs`.
-- **Frontend (`frontend/src/`):** Next.js 15 App Router UI with Tailwind CSS v3.4 across dashboard, documents & upload, review queue, invoice correction detail, reconciliation, hybrid search/RAG Q&A, and monitoring routes.
-- **Evaluation (`eval/`):** Offline dataset generator, deterministic pipeline evaluation (`run_evaluation.py`), live Groq evaluation (`run_groq_eval.py`), and Docker end-to-end verifier (`verify_live_stack.py`).
-- **Infrastructure:** `docker-compose.yml` orchestrating PostgreSQL 16 + pgvector, Redis, FastAPI backend, Celery worker, and Next.js frontend.
-
----
-
-## 2. Feature & Hardening Matrix (Baseline at `e9a9473`)
-
-| Capability Area | Baseline Status | Identified Gaps & Actions Needed |
+| Capability | Classification | Observed Evidence |
 |---|---|---|
-| PDF / JPG / PNG / TIFF ingestion & safety | Implemented (`ingestion.py`, `pdf_extractor.py`) | Explicit handling/error codes for password-encrypted PDFs and 0-page PDFs missing; add regression tests. |
-| Spreadsheet ingestion (XLSX, XLS, CSV) | Partial (`spreadsheet.py`) | Real binary `.xls` (`xlrd`) parsing not yet covered by automated test; hidden sheets (`openpyxl`), merged cells, cached formula checks, and `max_spreadsheet_rows` limit need hardening + tests. |
-| Multilingual OCR & script classification | Implemented (`ocr_engine.py`, `language.py`) | Working across English, Bengali, Arabic, Chinese with primary/secondary script split; verify corrupted/blank image edge cases. |
-| Structured JSON extraction & Groq fallback | Implemented (`extractor.py`) | Live Groq verified (`openai/gpt-oss-20b`), but unit/integration tests for Groq outage (429/timeout), empty output, malformed JSON, and invalid response shape need explicit expansion. |
-| Financial validation & reconciliation | Implemented (`validator.py`, `reconciler.py`) | Expand edge tests for zero-value invoices, negative credit notes, currency precision mismatches, partial invoice-vs-CSV/XLSX matches, and tolerance handling. |
-| Corrections, versioning, audit & DB integrity | Implemented (`models.py`, `audit.py`, `documents.py`) | `AuditLog` writes SHA-256 hash chain (`prev_entry_hash`, `entry_hash`), but no chain-verification utility or tamper-detection test exists yet. Add DB rollback/midway failure and inline vs Celery status alignment tests. |
-| Hybrid search, filters & RAG Q&A | Partial (`search.py`) | Filters exist for `language`, `category`, `supplier`, `needs_review`; missing `invoice_number`, `date_from`, `date_to`, `min_amount`, `max_amount` metadata filters. No labeled retrieval benchmark (`Recall@K`, `Precision@K`, `MRR`). |
-| Frontend UX & responsiveness | Partial (`frontend/src/app/*`) | Multiple pages silently swallow fetch failures with `.catch(() => {})`; review detail page sends empty `line_item_patches: []` instead of editable line items; search page lacks metadata filter inputs; mobile navigation drawer needed; check ~850px detail layout overflow. |
-| Security & release hygiene | Partial | `.env` is gitignored cleanly, but user shared a live Groq key in chat earlier (must document rotation recommendation without exposing key). Add API hardening / security audit (`docs/SECURITY_AUDIT.md`) and AI disclosure (`docs/AI_DISCLOSURE.md`). |
+| **Ingestion & Guardrails** (`PDF`, `JPG/PNG`, `TIFF`, `XLSX`, BIFF8 `XLS`, `CSV`, zip-bomb, magic bytes, path traversal, encrypted/corrupt PDF, hidden/merged `.xlsx`, row limits) | **Implemented, Tested & Runtime Verified** | `38/38` SQLite `pytest` passes; encrypted PDF `ENCRYPTED_PDF_UNSUPPORTED` + concurrent `.xlsx` uploads verified live on Docker Celery (`http://localhost:8002`). |
+| **Multilingual OCR & Script Routing** (`en`, `bn`, `ar`, `zh`; RapidOCR + Tesseract + OSD + `primary_script`/`secondary_scripts` + raw vs. NFC text) | **Implemented, Tested & Runtime Verified** | `pytest` covers digital+scanned PDF, 2-page scanned PDF, multiframe TIFF, script/language separation; `/api/v1/health/capabilities` reports `eng`, `ben`, `ara`, `chi_sim`, `osd` runtime-verified inside Docker. |
+| **Groq Structured Extraction & Failure Handling** (`openai/gpt-oss-20b`, `json_object` fallback, prompt-injection delimiters, empty/malformed/429 handling) | **Implemented, Tested, Runtime Verified & Empirically Benchmarked** | Targeted live Groq smoke test (`eval/run_groq_smoke.py`, `4,941p / 7,814c` tokens) verified digital PDF, scanned image OCR, Bengali, Arabic, Chinese, null missing customer (`NOT_PRESENT_IN_SOURCE`), unreachable endpoint timeout (`APITimeoutError`), and malformed JSON (`JSONDecodeError`). Full 22-sample Groq eval recorded in `eval/results/groq_live_eval.json`. |
+| **Financial Arithmetic & Cross-Reconciliation** (`EXCLUSIVE`/`INCLUSIVE`/`MIXED`, `ZERO_CONFIRMED`, credit notes, line-item math check, `PDF_TO_PDF`, `PDF_TO_EXCEL`) | **Implemented, Tested & Runtime Verified** | `pytest` covers document/line arithmetic, missing vs. zero, credit notes, `PDF_TO_PDF` API discrepancy, and `PDF_TO_EXCEL`; live Docker `/reconcile` confirmed `EXACT_MATCH` on `INV-RG-2026`. |
+| **Audit Immutability, Advisory Locking & Tamper Detection** (`extraction_evidence`, `manual_corrections`, `audit_logs`) | **Implemented, Tested & Runtime Verified** | `test_versioning_audit_corrections.py` verifies sequential chain, tamper detection, deleted middle link, branch fork (`valid=False`), timestamp inversion (`valid=False`), and `pg_advisory_xact_lock`. Live Postgres volume preserves `3` historical pre-lock forks while post-lock concurrent writes (`130 → 148` entries) created `0` new forks (`valid=False, linear_chain_valid=False, cryptographic_hashes_valid=True, concurrent_forks=3`). |
+| **Hybrid Search, Metadata Filters & Grounded RAG** (`keyword`, `semantic`, `hybrid` RRF, `invoice_number`, dates, amounts, `/ask`) | **Implemented, Tested & Empirically Benchmarked** | Filters verified in `pytest` and live Docker `/api/v1/search`; benchmarked in `eval/run_retrieval_eval.py` (`8` docs, `10` queries, `Recall@5=1.0`, `Precision@5=1.0`, `MRR=1.0`). **Caveat:** Vector mode uses `deterministic_sha256_hash_projection_1536d`, NOT neural semantic embeddings. |
+| **Public Web Workflow (Next.js 15 UI + FastAPI + Celery)** | **Implemented & Runtime Verified** | `next build` passes (`9/9` routes); browser walkthrough verified `/documents`, `/review/[id]` (header total + line-item edit & save), `/reconcile`, `/search`, and `/monitoring` against live API state (`BACKEND_FIN: 330.000000 CORRECTED False Widget Pro Verified`). |
+| **Dense Neural Embeddings (`/embeddings`), Multi-Tenant Auth/Rate Limiting, Real Enterprise Corpus, `/monitoring` Filename Column** | **Not Yet Validated / Deferred Gaps** | Groq free tier lacks `/embeddings`; API has no login/JWT/rate-limit middleware; evaluations use synthetic/rendered fixtures; `/monitoring` jobs table shows 8-char Job IDs without document filenames. |
 
 ---
 
-## 3. Baseline Verification Inventory (Verified Prior to Hardening)
-
-- **Automated Unit/API Suite (`pytest`):** `26/26` tests passing in `21.95s` (SQLite backend).
-- **Frontend Production Build:** `next build` succeeded across all `9/9` routes.
-- **Offline Evaluation (`eval/run_evaluation.py`):** `29` generated samples + `1,000`-page digital PDF + `20`-page scanned PDF benchmark.
-- **Live Groq Extraction Evaluation (`eval/run_groq_eval.py`):** `22` extraction samples (`openai/gpt-oss-20b`), recorded in `eval/results/groq_live_eval.json` (preserve without wasting additional tokens).
-- **Docker Compose Live Verification (`eval/verify_live_stack.py`):** `5` containers verified against real PostgreSQL 16 (immutability triggers active), Redis, Celery worker, FastAPI, and Next.js.
-
----
-
-## 4. Prioritized Execution Plan (P0 – P3)
-
-- **P0 (Security & Reliability Must-Haves):**
-  - Keep `.env` untracked, scan Git history for leaked credentials, verify path traversal / upload sanitization, API error handling (no stack-trace leakage), CORS/header safety, and document in `docs/SECURITY_AUDIT.md`.
-- **P1 (Core Ingestion, Spreadsheet, Validation, Audit & Search Gaps):**
-  - Add `max_spreadsheet_rows` config (`config.py`).
-  - Add explicit `ENCRYPTED_PDF_UNSUPPORTED` and `EMPTY_PDF` error handling in `pdf_extractor.py` + `pipeline.py` with tests.
-  - Harden `spreadsheet.py` for hidden sheets (`openpyxl`), merged cell fill-forward in headers/rows, formula/cached-value preservation, row cap enforcement, and add real BIFF8 binary `.xls` + edge-case tests.
-  - Add Groq error/429/malformed-JSON/wrong-shape fallback tests, financial edge tests (zero-value, credit note, partial match), DB rollback/failure tests, and `verify_audit_hash_chain` tamper-detection utility & test (`audit.py`).
-  - Extend `hybrid_search_documents` + `GET /api/v1/search` with `invoice_number`, `date_from`, `date_to`, `min_amount`, `max_amount` filters and build labeled retrieval benchmark (`eval/run_retrieval_eval.py` -> `Recall@5`, `Precision@5`, `MRR`).
-- **P2 (Frontend Hardening):**
-  - Surface clear API error banners, loading indicators, and empty states across all pages instead of `.catch(() => {})`.
-  - Wire editable line-item rows in `review/[id]/page.tsx` to `line_item_patches`, fix responsive/width overflow, and expose metadata filters on `search/page.tsx` + mobile sidebar drawer.
-- **P3 (Documentation, Regression & Final Submission Check):**
-  - Update `README.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, `docs/EVALUATION_REPORT.md`, `docs/DEMO_CHECKLIST.md`, create `docs/AI_DISCLOSURE.md` and `docs/SECURITY_AUDIT.md`.
-  - Run full regression suite (`pytest`), retrieval benchmark, `next build`, Docker live smoke verification, clean commit (no push/deploy), and generate `docs/FINAL_SUBMISSION_READINESS_REPORT.md`.
+## 2. Release Audit Trail
+- Historical Postgres volume contains `3` pre-lock concurrent Celery forks (`2026-12-02 14:40:14`, `17:43:12`, `19:10:08` UTC) intentionally preserved (triggers block `DELETE`/`UPDATE` and audit evidence must not be wiped).
+- Fresh databases initialized cleanly under `alembic upgrade head` with `pg_advisory_xact_lock` enabled maintain strictly `0` forks (`valid=True`).

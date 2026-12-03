@@ -140,3 +140,155 @@ def test_db_rollback_on_midway_reprocess_failure(test_env, monkeypatch):
         recs_for_doc = db.execute(select(FinancialRecord).where(FinancialRecord.document_id == doc_id)).scalars().all()
         assert len(recs_for_doc) == 1
         assert recs_for_doc[0].version_id == v1_id
+
+
+def test_audit_chain_sequential_tamper_delete_reorder_fork_and_advisory_lock(test_env):
+    from datetime import timedelta
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import sessionmaker
+    from app.db.base import Base
+    from app.platform.audit import append_audit_log, verify_audit_hash_chain
+    from app.db.models import utcnow
+    import hashlib
+    import json
+
+    def _fresh_db():
+        eng = create_engine("sqlite+pysqlite:///:memory:", connect_args={"check_same_thread": False})
+        Base.metadata.create_all(bind=eng)
+        return sessionmaker(bind=eng, autoflush=False, autocommit=False)
+
+    # 1. Valid sequential audit writes
+    S1 = _fresh_db()
+    with S1() as db:
+        a1 = append_audit_log(db, entity_type="doc", entity_id="d1", action="E1")
+        db.flush()
+        a2 = append_audit_log(db, entity_type="doc", entity_id="d1", action="E2")
+        db.flush()
+        a3 = append_audit_log(db, entity_type="doc", entity_id="d1", action="E3")
+        db.commit()
+        res_ok = verify_audit_hash_chain(db)
+        assert res_ok["valid"] is True
+        assert res_ok["linear_chain_valid"] is True
+        assert res_ok["cryptographic_hashes_valid"] is True
+        assert res_ok["concurrent_forks"] == 0
+        assert res_ok["checked_entries"] == 3
+
+        # 2. Tampered audit entry (payload modified without re-hashing)
+        db.execute(text("UPDATE audit_logs SET action = 'TAMPERED' WHERE id = :id"), {"id": a2.id})
+        db.commit()
+        res_tamper = verify_audit_hash_chain(db)
+        assert res_tamper["valid"] is False
+        assert res_tamper["cryptographic_hashes_valid"] is False
+        assert res_tamper["broken_entry_id"] == a2.id
+        assert res_tamper["reason"] == "entry_hash content mismatch"
+
+    # 3. Deleted middle audit entry
+    S2 = _fresh_db()
+    with S2() as db:
+        b1 = append_audit_log(db, entity_type="doc", entity_id="d2", action="STEP1")
+        db.flush()
+        b2 = append_audit_log(db, entity_type="doc", entity_id="d2", action="STEP2")
+        db.flush()
+        b3 = append_audit_log(db, entity_type="doc", entity_id="d2", action="STEP3")
+        db.commit()
+        db.execute(text("DELETE FROM audit_logs WHERE id = :id"), {"id": b2.id})
+        db.commit()
+        res_del = verify_audit_hash_chain(db)
+        assert res_del["valid"] is False
+        assert res_del["linear_chain_valid"] is False
+        assert res_del["broken_entry_id"] == b3.id
+        assert "Broken prev_entry_hash linkage" in res_del["reason"]
+
+    # 4. Branch fork must NEVER report valid=True
+    S3 = _fresh_db()
+    with S3() as db:
+        c1 = append_audit_log(db, entity_type="doc", entity_id="d3", action="ROOT")
+        db.flush()
+        c2 = append_audit_log(db, entity_type="doc", entity_id="d3", action="BRANCH_A")
+        db.commit()
+        now = utcnow()
+        fork_payload = json.dumps(
+            {
+                "prev": c1.entry_hash,
+                "entity_type": "doc",
+                "entity_id": "d3",
+                "version_id": None,
+                "action": "BRANCH_B",
+                "actor": "system",
+                "before": None,
+                "after": None,
+                "ts": now.isoformat(),
+            },
+            sort_keys=True,
+            default=str,
+        )
+        fork_hash = hashlib.sha256(fork_payload.encode("utf-8")).hexdigest()
+        db.add(
+            AuditLog(
+                entity_type="doc",
+                entity_id="d3",
+                action="BRANCH_B",
+                actor="system",
+                prev_entry_hash=c1.entry_hash,
+                entry_hash=fork_hash,
+                created_at=now,
+            )
+        )
+        db.commit()
+        res_fork = verify_audit_hash_chain(db)
+        assert res_fork["valid"] is False
+        assert res_fork["linear_chain_valid"] is False
+        assert res_fork["cryptographic_hashes_valid"] is True
+        assert res_fork["concurrent_forks"] == 1
+
+    # 5. Reordered / timestamp-inverted entries (child timestamp earlier than parent)
+    S4 = _fresh_db()
+    with S4() as db:
+        p = append_audit_log(db, entity_type="doc", entity_id="d4", action="PARENT")
+        db.flush()
+        earlier = p.created_at - timedelta(seconds=10)
+        inv_payload = json.dumps(
+            {
+                "prev": p.entry_hash,
+                "entity_type": "doc",
+                "entity_id": "d4",
+                "version_id": None,
+                "action": "OUT_OF_ORDER_CHILD",
+                "actor": "system",
+                "before": None,
+                "after": None,
+                "ts": earlier.isoformat(),
+            },
+            sort_keys=True,
+            default=str,
+        )
+        db.add(
+            AuditLog(
+                entity_type="doc",
+                entity_id="d4",
+                action="OUT_OF_ORDER_CHILD",
+                actor="system",
+                prev_entry_hash=p.entry_hash,
+                entry_hash=hashlib.sha256(inv_payload.encode("utf-8")).hexdigest(),
+                created_at=earlier,
+            )
+        )
+        db.commit()
+        res_reord = verify_audit_hash_chain(db)
+        assert res_reord["valid"] is False
+        assert res_reord["linear_chain_valid"] is False
+        assert "Timestamp inversion" in res_reord["reason"]
+
+    # 6. PostgreSQL advisory lock guard + sequential verification after concurrent uploads
+    from unittest.mock import MagicMock
+    executed_sql: list[str] = []
+    mock_db = MagicMock()
+    mock_db.get_bind.return_value = type("_B", (), {"dialect": type("_D", (), {"name": "postgresql"})()})()
+    def _rec_exec(stmt, *a, **kw):
+        executed_sql.append(str(stmt))
+        r = MagicMock()
+        r.scalar_one_or_none.return_value = None
+        return r
+    mock_db.execute.side_effect = _rec_exec
+    append_audit_log(mock_db, entity_type="doc", entity_id="d5", action="PG_LOCK_CHECK")
+    assert any("pg_advisory_xact_lock" in s for s in executed_sql)

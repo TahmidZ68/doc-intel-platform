@@ -157,3 +157,40 @@ def test_zero_confirmed_vs_missing_and_negative_credit_note():
     )
     cn_issues = validate_financial_record(credit_note)
     assert not any(i.severity == IssueSeverity.ERROR for i in cn_issues)
+
+
+def test_line_item_arithmetic_mismatch_and_valid_line_discount():
+    rec = NormalizedFinancialRecord(
+        source_location="page_1",
+        invoice_number="INV-LINE-CHK-1",
+        normalized_invoice_number="INVLINECHK1",
+        invoice_date=date(2026, 4, 15),
+        supplier_name="LineCheck Co",
+        normalized_supplier="linecheck",
+        currency="USD",
+        displayed_subtotal=Decimal("300.00"),
+        tax_amount=Decimal("30.00"),
+        tax_mode=TaxMode.EXCLUSIVE,
+        total=Decimal("330.00"),
+        line_items=[
+            NormalizedLineItem(
+                line_index=0,
+                description="Valid discounted line",
+                quantity=Decimal("2"),
+                unit_price=Decimal("100.00"),
+                line_discount_amount=Decimal("20.00"),
+                line_total=Decimal("180.00"),
+            ),
+            NormalizedLineItem(
+                line_index=1,
+                description="Broken qty*price line",
+                quantity=Decimal("3"),
+                unit_price=Decimal("50.00"),
+                line_total=Decimal("120.00"),  # should be 150.00
+            ),
+        ],
+    )
+    issues = validate_financial_record(rec)
+    line_errs = [i for i in issues if i.rule_code == "LINE_ITEM_ARITHMETIC_MISMATCH"]
+    assert len(line_errs) == 1
+    assert line_errs[0].field_name == "line_items[1]"
