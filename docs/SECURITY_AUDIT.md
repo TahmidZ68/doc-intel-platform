@@ -48,8 +48,10 @@
 
 ---
 
-## 4. Infrastructure & Deployment Residual Notes (Public Free-Tier Scope)
+## 4. Infrastructure & Deployment Prerequisites
 
-- **Authentication & Rate Limiting (Prototype Scope):** Core endpoints are unauthenticated for local single-tenant workbench demonstration. Before multi-tenant internet exposure on public cloud infrastructure, add API gateway rate limiting (e.g., Nginx/Cloudflare/SlowAPI) and JWT/session authentication.
-- **Container Privileges:** `backend/Dockerfile` currently runs as root inside the Python slim image and `docker-compose.yml` uses default local credentials (`docintel/docintel`) scoped to local development—override credentials via environment secrets for hosted deployment.
-- **Docker Port Binding:** Local Docker Compose maps ports via configurable `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`, `BACKEND_HOST_PORT`, and `FRONTEND_HOST_PORT`.
+- **Authentication & Rate Limiting (Not Implemented — Deployment Prerequisite):** Core API endpoints are unauthenticated and have no request rate-limiting middleware (scoped to local single-tenant demonstration). Before any multi-tenant or public internet deployment, add gateway/reverse-proxy or middleware rate limiting and authentication (JWT/OAuth/session).
+- **Container Privileges (Hardened Non-Root Backend):** `backend/Dockerfile` creates a dedicated non-root user `appuser` (`UID 10001`, `GID 10001`), sets ownership on `/app` and `/data/storage`, preserves `/tmp` sticky permissions (`1777`), and executes FastAPI and Celery workers via `USER appuser`. (`frontend/Dockerfile` runner executes minimal Next.js standalone artifacts.)
+- **Docker Port Exposure & Local Default Credentials:**
+  - `docker-compose.yml` binds host-mapped PostgreSQL (`POSTGRES_HOST_PORT:-5432`) and Redis (`REDIS_HOST_PORT:-6379`) strictly to loopback (`127.0.0.1:`) so data stores are not exposed on non-local network interfaces by default.
+  - Local Docker Compose defaults (`POSTGRES_USER=docintel`, `POSTGRES_PASSWORD=docintel`, `POSTGRES_DB=docintel`) are parameterized via environment variables in `.env`; always override database/Redis credentials via secret management before non-local hosting.

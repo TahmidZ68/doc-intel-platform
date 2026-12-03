@@ -122,10 +122,10 @@ Executed against all 5 Linux containers (`pgvector/pgvector:pg16`, `redis:7-alpi
 
 - **`pytest -v backend/tests`:** **38 / 38 passed** (`43.74s`, SQLite test DB; includes real BIFF8 `.xls` upload & mapping, hidden/merged/empty/row-capped `.xlsx`, encrypted/corrupt PDF rejection, path-traversal filename sanitization, multi-page scanned PDF & multi-line-item PDF extraction, line-item arithmetic mismatch validation, `PDF_TO_PDF` API reconciliation, mocked Groq `json_object` fallback + empty/malformed/429 retry handling, prompt-injection delimiter test, zero-confirmed/credit-note validation, mid-pipeline DB rollback recovery, and strict audit-chain tests covering sequential writes, tampering, deletion, branch fork, timestamp reordering, and PostgreSQL advisory lock verification).
 - **`next build`:** Compiled and typechecked cleanly (`9/9` routes).
-- **Labeled Hybrid Retrieval Benchmark (`eval/run_retrieval_eval.py` -> `eval/results/retrieval_eval.json`):**
-  - **Corpus:** `8` synthetic multilingual financial documents (`en`, `bn`, `ar`, `zh`, invoice, purchase order, receipt, `.xlsx` ledger) with `10` labeled queries (including negative filter queries).
-  - **Embedding Backend Disclosure:** `deterministic_sha256_hash_projection_1536d` (hash fallback; does not evaluate semantic paraphrase recall).
-  - **Measured Scores:** `keyword` (`Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0`), `semantic` (`Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0`), `hybrid` (`Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0`), `negative_filter_exact_empty_rate = 1.0`.
+- **Small Synthetic Retrieval Benchmark (`eval/run_retrieval_eval.py` -> `eval/results/retrieval_eval.json`):**
+  - **Scope Limitation:** Small synthetic benchmark (`8` synthetic multilingual financial documents across `en`, `bn`, `ar`, `zh`, invoice, PO, receipt, `.xlsx` ledger; `10` labeled queries including negative filter queries)—intended as a regression smoke benchmark, not large-scale open-domain retrieval evaluation.
+  - **Hash Embeddings vs. Neural Semantic Embeddings:** Evaluated under `deterministic_sha256_hash_projection_1536d` (token-hash fallback because Groq lacks `/embeddings`), **not** dense pretrained neural semantic embeddings; scores reflect token overlap + metadata filters, not semantic paraphrase generalization.
+  - **Measured Scores:** `keyword` (`Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0`), `semantic` *(hash projection)* (`Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0`), `hybrid` (`Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0`), `negative_filter_exact_empty_rate = 1.0`.
 
 ---
 

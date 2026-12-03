@@ -21,4 +21,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN mkdir -p /data/storage
+RUN groupadd --gid 10001 appuser \
+    && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin appuser \
+    && mkdir -p /data/storage \
+    && chown -R appuser:appuser /app /data/storage \
+    && chmod 1777 /tmp
+
+USER appuser

@@ -16,9 +16,10 @@
 | Financial validation (`EXCLUSIVE`/`INCLUSIVE`/`MIXED`, zero vs. missing, credit notes, line math) | Yes | Yes | Yes | Yes | Line-item arithmetic mismatch, currency quantum tolerances (`JPY`/`USD`), credit notes tested |
 | Reconciliation (`PDF_TO_PDF`, `PDF_TO_EXCEL`), duplicate & version tracking | Yes | Yes | Yes | Yes | `PDF_TO_PDF` discrepancy & `PDF_TO_EXCEL` exact match verified in `pytest` and live UI |
 | Audit trail immutability (`pg_advisory_xact_lock` + triggers + strict verifier) | Yes | Yes | Yes | — | Local Docker DB retains `3` historical pre-lock forks (`valid=False, cryptographic_hashes_valid=True`); post-lock `130 → 148` writes created `0` new forks |
-| Hybrid search + financial filters (`invoice_number`, dates, amounts) & grounded `/ask` | Yes | Yes | Yes | Yes | Benchmark `Recall@5=1.0`, `Precision@5=1.0`, `MRR=1.0` uses **hash projection**, not neural embeddings |
+| Hybrid search + financial filters (`invoice_number`, dates, amounts) & grounded `/ask` | Yes | Yes | Yes | Yes *(small synthetic)* | `Recall@5=1.0`, `Precision@5=1.0`, `MRR=1.0` on small `10`-query / `8`-doc synthetic benchmark using **hash projection**, not neural embeddings |
 | Next.js 15 App Router UI workflow | Yes | Build (`9/9`) | Yes | — | Live browser verified upload -> review header + line-item edit -> reconcile -> search; `/monitoring` table omits filenames |
-| Dense neural embeddings, auth/rate-limiting, real customer dataset | No / Opt. | — | — | **Not Yet Validated** | Requires `EMBEDDING_API_KEY`, auth/gateway layer (`SECURITY_AUDIT.md`), and production data eval |
+| Non-root backend container & loopback DB/Redis ports | Yes | — | Yes | — | `backend/Dockerfile` runs as `appuser` (`10001`); `docker-compose.yml` binds Postgres & Redis host ports to `127.0.0.1:` |
+| Dense neural embeddings, auth/rate-limiting, real customer dataset | No / Opt. | — | — | **Not Yet Validated** | Requires `EMBEDDING_API_KEY`, auth & rate-limiting deployment prerequisites (`SECURITY_AUDIT.md`), and real-world corpus eval |
 
 ---
 
@@ -26,7 +27,7 @@
 
 - `pytest -v backend/tests` → **`38 / 38` passed** (`43.74s`, SQLite isolated DB)
 - `eval/run_groq_smoke.py` → **`6/6` live Groq extraction cases `OK`** (`openai/gpt-oss-20b`, `4,941` prompt / `7,814` completion tokens) + **`2/2` negative failure cases** (`APITimeoutError`, `JSONDecodeError`) safely raised
-- `eval/run_retrieval_eval.py` → **`Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0`, `negative_filter_exact_empty_rate = 1.0`** (`8` docs, `10` queries, `deterministic_sha256_hash_projection_1536d`)
+- `eval/run_retrieval_eval.py` → **`Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0`, `negative_filter_exact_empty_rate = 1.0`** (small synthetic benchmark: `8` docs, `10` queries, `deterministic_sha256_hash_projection_1536d` hash embeddings—not neural embeddings)
 - `npm run build` (`frontend/`) → **`9 / 9` routes compiled cleanly**
 - `docker compose exec -T backend alembic current` → **`0001_initial_schema (head)`** across `5` healthy/running containers (`5434`, `6382`, `8002`, `3002`)
 - **Secret & Git Hygiene:** `git grep` on staged/tracked files found **zero API keys/secrets**; `.env` remains gitignored; tracked binaries are limited solely to `eval/arabic_debug/pillow_unshaped_ar.png` and `eval/arabic_debug/shaped_rtl_ar.png`.

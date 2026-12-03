@@ -1,6 +1,6 @@
 # Multilingual AI Document Intelligence & Reconciliation Platform
 
-Production-grade full-stack platform combining a **Universal Document Engine** (digital/scanned PDF, JPG, PNG, TIFF, XLSX, BIFF8 XLS, CSV across English, Bengali, Arabic, and Chinese) with a **Financial Intelligence, Validation & Cross-Reconciliation Workbench**.
+Locally integrated, modular full-stack prototype combining a **Universal Document Engine** (digital/scanned PDF, JPG, PNG, TIFF, XLSX, BIFF8 XLS, CSV across English, Bengali, Arabic, and Chinese) with a **Financial Intelligence, Validation & Cross-Reconciliation Workbench**.
 
 ---
 
@@ -57,26 +57,26 @@ Production-grade full-stack platform combining a **Universal Document Engine** (
 cd backend
 alembic upgrade head
 
-# Automated backend regression suite (34 tests, isolated SQLite test DB)
+# Automated backend regression suite (38 tests, isolated SQLite test DB)
 pytest -v backend/tests
 
 # Frontend production build check (Next.js 15)
 cd ../frontend && npm run build
 
-# Offline dataset evaluation & labeled retrieval benchmark
+# Offline dataset evaluation & small synthetic retrieval benchmark
 python eval/run_evaluation.py
 python eval/run_retrieval_eval.py
 ```
 
 ---
 
-## Summary of Observed Verification Results
+## Summary of Observed Verification Results (Implemented vs. Validated)
 
-- **Backend Automated Tests (`pytest -v backend/tests`):** **`34 / 34` passed** in `19.98s`.
-- **Frontend Production Build (`npm run build`):** Built cleanly across **`9 / 9` routes**.
-- **Retrieval Benchmark (`eval/run_retrieval_eval.py`):** `Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0` across `10` labeled multilingual & filtered queries (`deterministic_sha256_hash_projection_1536d` embedding backend).
-- **Live Groq Extraction (`openai/gpt-oss-20b`, `eval/run_groq_eval.py`):** `10 / 10` Digital PDF exact match, `5 / 8` Scanned/OCR exact match (`100%` on totals, taxes, dates, invoice numbers), and `en`/`bn`/`ar`/`zh` extraction verified end-to-end.
-- **Docker Stack (`PostgreSQL 16 + Celery + Redis + FastAPI + Next.js`):** Database immutability triggers blocked `UPDATE`/`DELETE` on `audit_logs`, `manual_corrections`, and `extraction_evidence`; PDF-PDF, PDF-Excel, versioning, OCR (`en`/`bn`/`ar`/`zh`), and UI routes verified live.
+- **Tested — Backend Automated Suite (`pytest -v backend/tests`):** **`38 / 38` passed** in `43.74s` against an isolated SQLite test DB.
+- **Built & Typechecked — Frontend (`npm run build`):** Compiled cleanly across **`9 / 9` routes**.
+- **Empirically Benchmarked — Small Synthetic Retrieval Benchmark (`eval/run_retrieval_eval.py`):** `Recall@5 = 1.0`, `Precision@5 = 1.0`, `MRR = 1.0` across a small **10-query / 8-document synthetic corpus** (`deterministic_sha256_hash_projection_1536d` hash-based vector fallback—**not** neural semantic embeddings).
+- **Empirically Benchmarked — Live Groq Extraction (`openai/gpt-oss-20b`, `eval/run_groq_eval.py` & `eval/run_groq_smoke.py`):** `10 / 10` Digital PDF exact match (`n=10`), `5 / 8` Scanned/OCR exact match (`n=8`, where rotated image OCR errors lowered `customer_name`/`supplier_name` even when mean OCR token confidence was high elsewhere—OCR engine confidence != extraction accuracy), plus targeted 7-case multilingual/error smoke pass.
+- **Runtime Verified — Docker Stack (`PostgreSQL 16 + Celery + Redis + FastAPI + Next.js`):** Non-root backend/worker execution (`appuser`), database immutability triggers blocking `UPDATE`/`DELETE` on `audit_logs`, `manual_corrections`, and `extraction_evidence`, `pg_advisory_xact_lock` preventing new concurrent audit forks (`0` new forks across post-lock writes while preserving `3` historical pre-lock forks), PDF-PDF, PDF-Excel, OCR (`en`/`bn`/`ar`/`zh`), and browser UI routes verified live.
 
 ---
 
