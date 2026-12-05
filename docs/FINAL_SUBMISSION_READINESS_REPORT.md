@@ -34,14 +34,6 @@
 
 ---
 
-## 3. Required Pre-Public-Push Owner Actions
-
-1. **Rotate Groq API key** stored inside your local `.env` in the Groq Console before public release.
-2. Add gateway authentication and rate limiting before multi-tenant internet exposure (`docs/SECURITY_AUDIT.md`).
-3. Supply `EMBEDDING_API_KEY` if semantic paraphrase vector search beyond deterministic token-hash projection is required.
-
----
-
-## 4. Final Verdict
+## 3. Final Verdict
 
 **READY FOR GITHUB SUBMISSION & LOCAL/STAGING DEMONSTRATION** (with disclosed prototype boundaries above cleanly documented).
